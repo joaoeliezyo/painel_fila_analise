@@ -1,0 +1,238 @@
+/* Distribui o rodapé em duas linhas antes que a logo alcance as colunas de texto. */
+@media (min-width: 1101px) and (max-width: 1400px) {
+  .footer-content {
+    grid-template-columns: 260px minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media(max-width:1050px) {
+  .page-navigation {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .page-navigation>span {
+    text-align: left;
+    max-width: none;
+  }
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .header-content {
+    gap: 16px;
+  }
+  .badge {
+    max-width: 160px;
+  }
+  .kpis {
+    grid-template-columns: repeat(2,1fr);
+  }
+}
+
+@media(max-width:740px) {
+  .page-width {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .header-content {
+    flex-wrap: wrap;
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  .brand img {
+    width: 58px;
+    height: 51px;
+  }
+  .header-title {
+    min-width: 200px;
+  }
+  .header-title h1 {
+    font-size: 22px;
+    line-height: 30px;
+  }
+  .eyebrow {
+    font-size: 12px;
+    letter-spacing: .7px;
+  }
+  .badge {
+    max-width: none;
+    margin-left: 74px;
+  }
+  .page-navigation nav {
+    width: 100%;
+    gap: 2px;
+    justify-content: space-between;
+  }
+  .page-navigation a {
+    font-size: 14px;
+    padding: 10px 6px;
+    white-space: normal;
+  }
+  .page-navigation a span {
+    margin: 0;
+  }
+  .collection {
+    align-items: flex-start;
+    padding: 16px;
+    flex-wrap: wrap;
+  }
+  .collection p {
+    margin-left: 0;
+  }
+  .collection button {
+    font-size: 15px;
+  }
+  .demo-controls {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .demo-controls label {
+    width: 100%;
+  }
+  .demo-controls select {
+    max-width: none;
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .kpis {
+    gap: 12px;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .kpi {
+    padding: 16px;
+    min-height: 150px;
+  }
+  .kpi strong {
+    font-size: 32px;
+    line-height: 38px;
+    overflow-wrap: anywhere;
+  }
+  .charts {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .filters {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    gap: 12px;
+  }
+  .filters label:first-child,.filters label:last-child {
+    grid-column: 1/-1;
+  }
+  .panel-title {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .panel-title>span {
+    font-size: 14px;
+  }
+  .fields {
+    grid-template-columns: 1fr;
+  }
+  .fields dd {
+    margin-bottom: 8px;
+  }
+  .bars li>div:first-child {
+    gap: 8px;
+  }
+  .bars strong {
+    font-size: 14px;
+  }
+  .chart-process small {
+    max-width: 210px;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  * {
+    animation: none!important;
+    scroll-behavior: auto!important;
+  }
+}
+
+@media(max-width:1100px) {
+  .footer-content {
+    grid-template-columns: 260px minmax(0,1fr) minmax(0,1fr);
+    gap: 32px;
+  }
+  .footer-brand {
+    grid-row: auto;
+  }
+  .charts {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}
+
+@media(max-width:740px) {
+  .page-width {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+  .footer-content {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 28px 20px;
+  }
+  .footer-brand {
+    grid-row: auto;
+    grid-column: 1/-1;
+    width: 280px;
+    max-width: 100%;
+    height: 244px;
+  }
+  .footer-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .charts {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .chart-process>span,.bars li>div:first-child>span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .page-navigation a {
+    font-size: 14px;
+  }
+  .header-title {
+    min-width: 0;
+  }
+  .header-title h1 {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  .line-chart {
+    overflow-x: auto;
+  }
+  .line-chart svg {
+    min-width: 480px;
+  }
+  .flow-group {
+    min-width: 120px;
+  }
+  .flow-chart {
+    gap: 24px;
+  }
+  .flow-column {
+    width: 26px;
+  }
+  .flow-columns {
+    gap: 8px;
+  }
+}
+
+@media(max-width:480px) {
+  .footer-content {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .footer-brand {
+    grid-column: auto;
+  }
+}
+
+@media(min-width:741px) and (max-width:1100px) {
+  .page-width {
+    padding-left: 40px;
+    padding-right: 40px;
+  }
+}

@@ -1,0 +1,105 @@
+.institutional-footer {
+  background: #1e40af;
+  color: #fff;
+  margin-top: 8px;
+}
+
+.footer-content {
+  display: grid;
+  grid-template-columns: clamp(300px,25vw,380px) 1.3fr 1.3fr 1fr 1fr;
+  align-items: start;
+  gap: 32px;
+  padding: 40px 0 32px;
+}
+
+.footer-content section {
+  min-width: 0;
+}
+
+.footer-content h3 {
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  margin: 0 0 16px;
+}
+
+.footer-content p {
+  font-size: 16px;
+  line-height: 26px;
+  margin: 0 0 20px;
+}
+
+.footer-content a {
+  color: #fff;
+  text-decoration: none;
+  font-size: 16px;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.footer-content a:hover {
+  text-decoration: underline;
+}
+
+.footer-brand {
+  display: block;
+  position: relative;
+  align-self: stretch;
+  min-height: 240px;
+}
+
+.footer-brand img {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: 100%;
+  object-fit: contain;
+  object-position: left top;
+}
+
+.footer-content ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.footer-content li a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.footer-content svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+.footer-bottom {
+  border-top: 1px solid #ffffff33;
+  padding: 28px 0 32px;
+  color: #fff;
+  font-size: 15px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.footer-bottom p {
+  margin: 0;
+}
+
+.footer-bottom span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.footer-bottom strong {
+  font-size: 18px;
+}

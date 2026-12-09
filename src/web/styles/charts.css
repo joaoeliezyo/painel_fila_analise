@@ -1,0 +1,308 @@
+.charts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-bottom: 24px;
+  align-items: start;
+}
+
+.charts .panel {
+  height: 100%;
+}
+
+.bars {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.bars li>div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 16px;
+  line-height: 24px;
+  margin-bottom: 7px;
+}
+
+.bars strong {
+  font-size: 15px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bars strong small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.track {
+  position: relative;
+  height: 18px;
+  background: #eeedf4;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.track>div {
+  height: 100%;
+  background: var(--blue);
+  border-radius: 3px;
+}
+
+.track.stacked {
+  display: flex;
+  height: 20px;
+  background: transparent;
+  border-radius: 3px;
+}
+
+.stacked>span {
+  height: 100%;
+  display: block;
+  min-width: 0;
+}
+
+.band-0 {
+  background: #22C55E!important;
+}
+
+.band-1 {
+  background: #84CC16!important;
+}
+
+.band-2 {
+  background: #EAB308!important;
+}
+
+.band-3 {
+  background: #F97316!important;
+}
+
+.band-4 {
+  background: #EF4444!important;
+}
+
+.band-5 {
+  background: #747782!important;
+}
+
+.legend {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 22px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.line-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.line-chart text {
+  font-family: inherit;
+  font-size: 14px;
+  fill: var(--muted);
+}
+
+.grid-line {
+  stroke: #e0e2ef;
+  stroke-dasharray: 4 4;
+}
+
+summary {
+  font-size: 15px;
+  color: var(--blue);
+  padding: 8px 0;
+}
+
+.history-list {
+  max-height: 300px;
+  overflow: auto;
+  font-size: 15px;
+}
+
+.history-list>div {
+  border-bottom: 1px solid #e0e2ef;
+  padding: 12px 0;
+}
+
+.history-list p {
+  margin: 6px 0;
+}
+
+.chart-empty {
+  padding: 32px 0;
+  color: var(--muted);
+  font-size: 16px;
+  text-align: center;
+}
+
+.chart-note {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--muted);
+  margin: 20px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid #e0e2ef;
+}
+
+.flow-0 {
+  background: #16428b;
+}
+
+.flow-1 {
+  background: #946300;
+}
+
+.flow-2 {
+  background: #116b38;
+}
+
+.flow-scroll {
+  overflow-x: auto;
+  position: relative;
+}
+
+.flow-chart {
+  display: flex;
+  gap: 18px;
+  min-height: 240px;
+  padding: 8px 0;
+}
+
+.flow-group {
+  min-width: 94px;
+  flex: 1;
+  text-align: center;
+}
+
+.flow-columns {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: 190px;
+  gap: 5px;
+  border-bottom: 1px solid var(--border);
+}
+
+.flow-column {
+  width: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+}
+
+.flow-column strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.flow-column>div {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  min-height: 1px;
+}
+
+.flow-group time {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+.chart-process {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 0 6px;
+  min-height: 0;
+  background: transparent;
+  font-size: 15px;
+  text-align: left;
+}
+
+.chart-process span {
+  color: var(--blue);
+}
+
+.chart-process small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+  margin-top: 3px;
+  max-width: 320px;
+}
+
+.chart-process strong {
+  color: var(--primary);
+}
+
+.top-waits {
+  gap: 12px;
+}
+
+.median-bars small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  margin-top: 3px;
+}
+
+.dot-track {
+  height: 14px;
+  position: relative;
+  margin: 0 6px;
+}
+
+.dot-track:before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  height: 2px;
+  width: 100%;
+  background: #e0e2ef;
+}
+
+.dot-track i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--blue);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--blue);
+  position: absolute;
+  top: 1px;
+  transform: translateX(-50%);
+}

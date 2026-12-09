@@ -1,0 +1,8 @@
+/* A ordem mantém os estilos comuns antes dos componentes e das adaptações de tela. */
+@import "./base.css";
+@import "./layout.css";
+@import "./charts.css";
+@import "./queue.css";
+@import "./footer.css";
+@import "./dialog.css";
+@import "./responsive.css";

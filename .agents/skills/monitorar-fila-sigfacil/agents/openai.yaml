@@ -1,0 +1,14 @@
+interface:
+  display_name: Monitorar fila do SIGFÁCIL
+  short_description: Coleta e painel PWA da fila de análise singular
+  default_prompt: Use $monitorar-fila-sigfacil para implementar ou revisar a coleta
+    e o painel da fila de análise singular da JUCEPI.
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

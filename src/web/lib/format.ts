@@ -1,0 +1,1 @@
+export const formatDateTime = (iso: string | null | undefined, timezone = 'America/Fortaleza') => iso ? new Intl.DateTimeFormat('pt-BR',{ timeZone:timezone,dateStyle:'short',timeStyle:'medium' }).format(new Date(iso)) : 'Nenhuma coleta válida';

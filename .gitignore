@@ -1,0 +1,19 @@
+# Dependências e arquivos gerados
+node_modules/
+dist/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.log
+
+# Dados locais e sessões autenticadas
+data/
+*.sqlite*
+.auth/
+.env
+.env.*
+!.env.example
+
+# Arquivos do sistema operacional
+.DS_Store
+Thumbs.db

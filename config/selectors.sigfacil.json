@@ -1,0 +1,93 @@
+{
+  "search": {
+    "status": "#pesquisarControleContratoSociais #status_option",
+    "filed": "#pesquisarControleContratoSociais input[name='protocolado'][value='2']",
+    "filedKind": "radio",
+    "submit": "#pesquisarControleContratoSociais input[type='submit']",
+    "ready": "#gridTfoot",
+    "clear": [
+      {
+        "selector": "#evento_option",
+        "kind": "select",
+        "value": "0"
+      },
+      {
+        "selector": "#protocolo_redesim",
+        "kind": "input"
+      },
+      {
+        "selector": "#protocolo_siarco",
+        "kind": "input"
+      },
+      {
+        "selector": "#cnpj",
+        "kind": "input"
+      },
+      {
+        "selector": "#nire",
+        "kind": "input"
+      },
+      {
+        "selector": "#razao_social",
+        "kind": "input"
+      }
+    ]
+  },
+  "list": {
+    "rows": "#grid tbody tr",
+    "protocol": "td:nth-child(1) a",
+    "company": "td:nth-child(2)",
+    "filedAt": "td:nth-child(3)",
+    "status": "td:nth-child(4)",
+    "analyst": "td:nth-child(5)",
+    "total": "#gridTfoot .total-paginas",
+    "totalPattern": "^Total:\\s*(\\d+)$",
+    "page": "#paginacao-grid",
+    "next": "#gridTfoot a:has-text('Próxima')",
+    "empty": ":not(*)"
+  },
+  "detail": {
+    "process": {
+      "root": "#card-dados-processo:has(#protocolo_redesim)",
+      "row": "dl:has(dt):not(.botoes-parecer-card)",
+      "label": "dt",
+      "value": "dd",
+      "empty": ":not(*)"
+    },
+    "company": {
+      "root": "#dados-lista-estabelicimento:has(dl)",
+      "row": "dl:has(dt)",
+      "label": "dt",
+      "value": "dd",
+      "empty": ":not(*)",
+      "expand": "#dados-estabelecimento > h2"
+    },
+    "requirements": {
+      "root": "#card-dados-exigencias:has(tbody tr:has(td:nth-child(5)), .alert-info)",
+      "row": "tbody tr:has(td:nth-child(5))",
+      "label": "thead td",
+      "headers": "thead td",
+      "value": "td",
+      "empty": ".alert-info",
+      "expand": "#dados-exigencias > h2",
+      "emptyTextPattern": "^Nenhum registro encontrado$"
+    },
+    "history": "#card-andamento-processo:has(> tr)",
+    "movement": ":scope > tr",
+    "movementType": "td:nth-child(1)",
+    "movementTime": "td:nth-child(2)",
+    "movementTimePattern": "^(\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2})",
+    "expandHistory": "#dados-andamento-processo > h2",
+    "noHistory": ":not(*)",
+    "assignments": "#andamento-atribuicoes",
+    "assignment": ":scope > tr",
+    "assignmentName": "td:nth-child(2)",
+    "assignmentTime": "td:nth-child(2)",
+    "assignmentNamePattern": "para:\\s*(.+)$",
+    "assignmentTimePattern": "^(\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2})",
+    "expandAssignments": "#card-andamento-atribuicoes > h2",
+    "noAssignments": ":not(*)",
+    "assignmentsEmptyTextPattern": "^\\s*$",
+    "settleAssignmentsAjax": true
+  }
+}

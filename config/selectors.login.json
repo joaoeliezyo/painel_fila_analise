@@ -1,0 +1,5 @@
+{
+  "username": "form[action='/login/check'] #_username",
+  "password": "form[action='/login/check'] #_password",
+  "submit": "form[action='/login/check'] button[type='submit']"
+}
