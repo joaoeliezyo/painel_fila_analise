@@ -4,6 +4,8 @@ import { readDetail, type Selectors } from '../../src/collector/browser.js';
 import { inspectSingle } from '../../src/collector/assisted.js';
 import { parseTimestamp } from '../../src/shared/domain.js';
 const selectors = JSON.parse(readFileSync('tests/fixtures/selectors.synthetic.json','utf8')) as Selectors;
+// These general scenarios inspect the main queue after weekend entries have become eligible.
+test.beforeEach(async({page})=>{await page.clock.install({time:new Date(Date.now()+7*24*3600000)});});
 async function simulate(request: APIRequestContext, scenario='normal') {
   const before=await (await request.get('/api/queue')).json();
   expect((await request.post('/api/demo',{data:{scenario}})).status()).toBe(202);
@@ -32,15 +34,15 @@ test('KPIs, ordem das seções, filtros e detalhe acessível',async({page,reques
  expect(await page.locator('main').evaluate(el=>{const k=el.querySelector('.kpis')!,c=el.querySelector('.charts')!,t=el.querySelector('.queue')!;return !!(k.compareDocumentPosition(c)&Node.DOCUMENT_POSITION_FOLLOWING)&&!!(c.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING);})).toBe(true);
  await expect(page.locator('tbody tr')).toHaveCount(70);
  await page.screenshot({path:'test-results/painel-desktop.png'});
- await page.getByLabel('Buscar protocolo ou empresa').fill('DEMO00000005');await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('tbody')).toContainText('Sem analista atribuído');
+ await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000005');await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('tbody')).toContainText('Sem analista atribuído');
  await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('Analista Antigo Demo');await expect(page.getByRole('dialog')).toContainText('Responsável da listagem: Sem analista atribuído');
  await page.getByRole('button',{name:'Fechar detalhes'}).click();
- await page.getByLabel('Buscar protocolo ou empresa').fill('');await page.getByLabel('Atribuição',{exact:true}).selectOption('unassigned');await expect(page.locator('tbody tr')).toHaveCount(14);
- await page.getByLabel('Atribuição',{exact:true}).selectOption('');await page.getByLabel('Faixa de espera',{exact:true}).selectOption('Indisponível');await expect(page.locator('tbody tr')).toHaveCount(7);
+ await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('');await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('unassigned');await expect(page.locator('tbody tr')).toHaveCount(14);
+ await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('');await page.locator('#fila').getByLabel('Faixa de espera',{exact:true}).selectOption('Indisponível');await expect(page.locator('tbody tr')).toHaveCount(7);
 });
 test('lista incompleta preservada, detalhe com falha e retry, fila vazia confirmada',async({page,request})=>{
  await simulate(request);await simulate(request,'repeated');await page.goto('/');await expect(page.getByText(/A última lista completa foi preservada/)).toBeVisible();await expect(page.locator('tbody tr')).toHaveCount(70);
- await simulate(request,'detail-error');await page.reload();await page.getByLabel('Buscar protocolo ou empresa').fill('DEMO00000009');await page.getByRole('button',{name:'Falha · tentar ler'}).click();await expect(page.getByRole('dialog')).toContainText('Detalhes reaproveitados');await page.getByRole('button',{name:'Tentar ler este detalhe'}).click();await expect(page.getByRole('dialog').getByText('Detalhe lido em',{exact:false})).toBeVisible();await expect(page.getByRole('button',{name:'Tentar ler este detalhe'})).toHaveCount(0);await page.getByRole('button',{name:'Fechar detalhes'}).click();
+ await simulate(request,'detail-error');await page.reload();await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000009');await page.getByRole('button',{name:'Falha · tentar ler'}).click();await expect(page.getByRole('dialog')).toContainText('Detalhes reaproveitados');await page.getByRole('button',{name:'Tentar ler este detalhe'}).click();await expect(page.getByRole('dialog').getByText('Detalhe lido em',{exact:false})).toBeVisible();await expect(page.getByRole('button',{name:'Tentar ler este detalhe'})).toHaveCount(0);await page.getByRole('button',{name:'Fechar detalhes'}).click();
  await simulate(request,'empty');await page.reload();await expect(page.getByText('Fila vazia confirmada pela última coleta completa.')).toBeVisible();
 });
 test('layout móvel sem transbordamento da página; rolagem da tabela isolada',async({page,request})=>{
@@ -114,7 +116,7 @@ test('novo design: logos, seis gráficos e movimentos entre coletas completas',a
  expect(volumeSum.reduce((sum,v)=>sum+Number(v),0)).toBe(snapshot.items.length);
  const last=snapshot.history.at(-1);const finalInterval=page.locator('.flow-group').last();
  const counts=await finalInterval.locator('strong').allTextContents();
- expect(counts.map(Number)).toEqual(['entry','return','exit'].map(kind=>last.events.filter((e:{kind:string})=>e.kind===kind).length));
+ expect(counts.map(Number)).toEqual(['entry','return','exit'].map(kind=>last.mainEvents.filter((e:{kind:string})=>e.kind===kind).length));
  await page.locator('.chart-process').first().click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Fechar detalhes'}).click();
  await expect(page.locator('.institutional-footer').getByRole('heading',{name:'Nossos Sites'})).toBeVisible();
  await expect(page.locator('.institutional-footer').getByRole('link',{name:'Instagram'})).toHaveAttribute('href','https://www.instagram.com/jucepidigital/');

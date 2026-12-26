@@ -37,7 +37,7 @@ export interface UpdateState {
   completedAt: string | null;
   progress?: ExtractionProgress;
 }
-export interface Snapshot { sourceMode?: 'demo' | 'real'; update?: UpdateState; collecting: boolean; run: Run | null; latestAttempt: Run | null; items: QueueItem[]; history: (Run & { events: QueueEvent[] })[]; timezone: string; waitLimitHours: number | null; serverNow: string }
+export interface Snapshot { sourceMode?: 'demo' | 'real'; update?: UpdateState; collecting: boolean; run: Run | null; latestAttempt: Run | null; items: QueueItem[]; history: (Run & { events: QueueEvent[]; mainTotal?: number; mainEvents?: QueueEvent[] })[]; timezone: string; waitLimitHours: number | null; serverNow: string }
 
 // Resolve wall-clock timestamps in the configured IANA zone, rejecting rollover dates.
 export function parseTimestamp(value: string, timezone = 'America/Fortaleza'): string | null {
@@ -57,12 +57,40 @@ export function parseTimestamp(value: string, timezone = 'America/Fortaleza'): s
 }
 export function analyst(item: Listing) { return item.analyst.trim() || UNASSIGNED; }
 export function divergent(item: QueueItem) { const other = item.detail?.lastAssignment?.name.trim(); return Boolean(item.analyst.trim() && other && item.analyst.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR') !== other.replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')); }
-export function waitHours(item: QueueItem, now: number, timezone = 'America/Fortaleza'): number | null {
+function waitStart(instant: number, timezone: string): number {
+  const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const p = Object.fromEntries(fmt.formatToParts(instant).map(p => [p.type, +p.value]));
+  const date = new Date(Date.UTC(p.year, p.month - 1, p.day));
+  const day = date.getUTCDay();
+  const seconds = p.hour * 3600 + p.minute * 60 + p.second;
+  // Only postpone entries in this interval; earlier entries keep counting normally.
+  if (!(day === 5 && seconds > 13 * 3600 + 30 * 60 || day === 6 || day === 0 || day === 1 && seconds < 8 * 3600)) return instant;
+  date.setUTCDate(date.getUTCDate() + (8 - day) % 7);
+  const monday = `${String(date.getUTCDate()).padStart(2, '0')}/${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()} 08:00:00`;
+  return Date.parse(parseTimestamp(monday, timezone)!);
+}
+function movementInstant(item: QueueItem, now: number, timezone: string): number | null {
   const movement = item.detail?.lastMovement;
   const raw = movement?.timestamp;
   const iso = movement?.instant !== undefined ? movement.instant : raw ? parseTimestamp(raw, movement?.timezone || timezone) : null;
-  const diff = iso ? (now - Date.parse(iso)) / 3600000 : -1;
-  return diff >= 0 ? diff : null;
+  const instant = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(instant) || !Number.isFinite(now) || instant > now) return null;
+  return instant;
+}
+export function waitHours(item: QueueItem, now: number, timezone = 'America/Fortaleza'): number | null {
+  const instant = movementInstant(item, now, timezone);
+  if (instant === null) return null;
+  const movement = item.detail?.lastMovement;
+  return Math.max(0, (now - waitStart(instant, movement?.timezone || timezone)) / 3600000);
+}
+export function isWeekendProcess(item: QueueItem, now: number, timezone = 'America/Fortaleza'): boolean {
+  const instant = movementInstant(item, now, timezone);
+  return instant !== null && waitStart(instant, item.detail?.lastMovement?.timezone || timezone) > now;
+}
+export function splitQueue(items: QueueItem[], now: number, timezone: string) {
+  const mainItems: QueueItem[] = [], weekendItems: QueueItem[] = [];
+  for (const item of items) (isWeekendProcess(item, now, timezone) ? weekendItems : mainItems).push(item);
+  return { mainItems, weekendItems };
 }
 export function waitBand(hours: number | null) { return hours === null ? 'Indisponível' : hours < 12 ? 'Até 12h' : hours < 24 ? '12 a 24h' : hours < 48 ? '24 a 48h' : hours < 72 ? '48 a 72h' : '72h ou mais'; }
 export const BANDS = ['Até 12h', '12 a 24h', '24 a 48h', '48 a 72h', '72h ou mais', 'Indisponível'];

@@ -5,6 +5,27 @@ import { collect, retryDetail, safeUrl, type Source } from '../../src/collector/
 import { demoSource, type Scenario } from '../../src/collector/demo.js';
 const NOW=new Date('2026-12-03T15:00:00Z');
 async function setup() {const store=new Store(':memory:');await collect(store,demoSource('normal',NOW),NOW);return store;}
+test('histórico principal exclui totais e movimentos de final de semana e preserva dados brutos',async()=>{
+ const s=new Store(':memory:');
+ const source=demoSource('normal',NOW);
+ const rows=(await source.page(1)).rows.slice(0,3);
+ const details=await Promise.all(rows.map(row=>source.detail(row)));
+ const publish=(at:string,indexes:number[])=>{
+  const id=s.start('demo',at);s.publish(id,indexes.map(index=>rows[index]),1,at);
+  for(const index of indexes) s.saveDetail(rows[index].protocol,{...details[index],lastMovement:{type:'Recebido em',timestamp:['04/12/2026 13:30:00','04/12/2026 14:00:00','05/12/2026 12:00:00'][index],timezone:'America/Fortaleza'}},at);
+  s.finish();
+ };
+ try {
+  publish('2026-12-04T18:00:00Z',[0,1]);
+  publish('2026-12-05T18:00:00Z',[0,2]);
+  publish('2026-12-07T12:00:00Z',[0,2]);
+  const history=s.snapshot().history;
+  assert.deepEqual(history.map(r=>r.total),[2,2,2]);
+  assert.deepEqual(history.map(r=>r.mainTotal),[1,1,2]);
+  assert.deepEqual(history[0].mainEvents?.map(e=>e.protocol),[rows[0].protocol]);
+  assert.equal(history[1].events.length,2);assert.deepEqual(history[1].mainEvents,[]);
+ } finally {s.close();}
+});
 test('70 protocolos únicos em 7 páginas e links preservados; exigências em registros separados',async()=>{
  const s=await setup();try {const data=s.snapshot();assert.equal(data.run?.pages,7);assert.equal(data.items.length,70);assert.equal(new Set(data.items.map(i=>i.protocol)).size,70);assert.ok(data.items.every(i=>i.url.endsWith(i.protocol)));assert.equal(data.items.filter(i=>i.detailStatus==='read').length,70);assert.ok(Number(s.db.prepare('SELECT count(*) AS n FROM requirements').get()!.n)>0);assert.ok(data.items.some(i=>i.detail?.requirements.state==='empty'));}finally{s.close();}
 });

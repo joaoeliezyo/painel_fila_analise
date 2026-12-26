@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { connectionConfig, type Profile } from '../collector/config.js';
 import { dirname } from 'node:path';
-import { analyst, type Detail, type Listing, type QueueEvent, type QueueItem, type Run, type Snapshot } from '../shared/domain.js';
+import { analyst, isWeekendProcess, type Detail, type Listing, type QueueEvent, type QueueItem, type Run, type Snapshot } from '../shared/domain.js';
 export class Store {
   db: DatabaseSync;
   constructor(path = connectionConfig().databasePath) {
@@ -106,7 +106,18 @@ export class Store {
       if (detail) detail.requirements.fields = this.db.prepare('SELECT fields FROM requirements WHERE runId=? AND protocol=? ORDER BY ordinal').all(run.id,String(row.protocol)).map(r => JSON.parse(String(r.fields)));
       return { ...JSON.parse(String(row.listing)), detail, detailStatus: row.detailStatus, detailError: row.detailError, detailReadAt: row.detailReadAt, reused: Boolean(row.reused) } as QueueItem;
     }) : [];
-    const history = (this.db.prepare("SELECT * FROM runs WHERE status='complete' ORDER BY id").all() as unknown as Run[]).map(r => ({ ...r, events: this.db.prepare('SELECT protocol,kind,beforeValue AS before,afterValue AS after FROM events WHERE runId=?').all(r.id) as unknown as QueueEvent[] }));
+    const timezone = process.env.TIMEZONE || 'America/Fortaleza';
+    let previousItems: QueueItem[] = [];
+    const history = (this.db.prepare("SELECT * FROM runs WHERE status='complete' ORDER BY id").all() as unknown as Run[]).map(r => {
+      const at = Date.parse(r.completedAt!);
+      const historicalItems = this.db.prepare('SELECT listing,detail FROM items WHERE runId=?').all(r.id).map(row => ({ ...JSON.parse(String(row.listing)), detail: row.detail ? JSON.parse(String(row.detail)) : null }) as QueueItem);
+      const mainProtocols = new Set(historicalItems.filter(item => !isWeekendProcess(item, at, timezone)).map(item => item.protocol));
+      // Exits are classified using the previous list, at the time the exit was observed.
+      const previousMain = new Set(previousItems.filter(item => !isWeekendProcess(item, at, timezone)).map(item => item.protocol));
+      const events = this.db.prepare('SELECT protocol,kind,beforeValue AS before,afterValue AS after FROM events WHERE runId=?').all(r.id) as unknown as QueueEvent[];
+      previousItems = historicalItems;
+      return { ...r, events, mainTotal: mainProtocols.size, mainEvents: events.filter(event => (event.kind === 'exit' ? previousMain : mainProtocols).has(event.protocol)) };
+    });
     const raw = process.env.WAIT_LIMIT_HOURS;
     const limit = raw?.trim() ? Number(raw) : null;
     return { collecting: Boolean(this.db.prepare('SELECT 1 FROM collector_lock').get()), run: run || null, latestAttempt: latestAttempt || null, items, history, timezone: process.env.TIMEZONE || 'America/Fortaleza', waitLimitHours: limit !== null && Number.isFinite(limit) && limit >= 0 ? limit : null, serverNow: new Date().toISOString() };
