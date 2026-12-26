@@ -34,7 +34,7 @@ export class CollectionController {
     let session: CollectionSession | undefined;let reserved = true;
     const progress = (value: ExtractionProgress) => {
       this.state = { ...this.state, phase: value.stage, progress: value,
-        message: `${this.state.attempt && this.state.attempt > 1 ? `Tentativa ${this.state.attempt} de ${this.state.maxAttempts} · ` : ''}${value.stage === 'listing' ? `Lendo a fila: ${value.listed} de ${value.total ?? '—'} processos, em ${value.pages} página(s).` : `Lendo detalhes: ${value.processed} de ${value.total ?? '—'} processos${value.failed ? ` · ${value.failed} falha(s)` : ''}.`}` };
+        message: `${this.state.attempt && this.state.attempt > 1 ? `Tentativa ${this.state.attempt} de ${this.state.maxAttempts} · ` : ''}${value.stage === 'reconciling' ? 'Conferindo entradas, saídas e responsáveis antes de publicar a fila…' : value.stage === 'listing' ? `Lendo a fila: ${value.listed} de ${value.total ?? '—'} processos, em ${value.pages} página(s).` : `Lendo detalhes: ${value.processed} de ${value.total ?? '—'} processos${value.failed ? ` · ${value.failed} falha(s)` : ''}.`}` };
     };
     try {
       session = await this.session(signal, phase => { this.state = { ...this.state, phase, message: messages[phase] }; });

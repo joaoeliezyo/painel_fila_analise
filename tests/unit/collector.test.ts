@@ -56,12 +56,12 @@ test('origem e caminho validados; protocolos preservados como texto',()=>{
 test('bancos de demonstração e real são separados; coletor concorrente é rejeitado',async()=>{
  const s=await setup();try{assert.throws(()=>s.start('real',NOW.toISOString()));const id=s.start('demo',NOW.toISOString());assert.throws(()=>s.start('demo',NOW.toISOString()));s.incomplete(id,0,'Interrompido',NOW.toISOString());}finally{s.close();}
 });
-test('bloqueio permanece durante leitura dos detalhes depois da publicação da lista',async()=>{
- const s=new Store(':memory:');const source=demoSource('normal',NOW);const detail=source.detail;
+test('lista anterior e bloqueio permanecem durante detalhes até a conferência final',async()=>{
+ const s=await setup();const previous=s.snapshot().run?.id;const source=demoSource('normal',NOW);const detail=source.detail;
  let release!:()=>void;let started!:()=>void;const ready=new Promise<void>(r=>{started=r;});const gate=new Promise<void>(r=>{release=r;});let first=true;
  source.detail=async row=>{if(first){first=false;started();await gate;}return detail(row);};
  const running=collect(s,source,NOW);await ready;
- try{assert.equal(s.snapshot().run?.status,'complete');assert.equal(s.snapshot().collecting,true);assert.throws(()=>s.start('demo',NOW.toISOString()));}finally{release();await running;assert.equal(s.snapshot().collecting,false);s.close();}
+ try{assert.equal(s.snapshot().run?.id,previous);assert.equal(s.snapshot().latestAttempt?.status,'running');assert.equal(s.snapshot().collecting,true);assert.throws(()=>s.start('demo',NOW.toISOString()));}finally{release();await running;assert.equal(s.snapshot().collecting,false);s.close();}
 });
 test('três falhas consecutivas param detalhes e preservam a lista completa sem repetir protocolos',async()=>{
  const s=new Store(':memory:');const source=demoSource('normal',NOW);const calls:string[]=[];

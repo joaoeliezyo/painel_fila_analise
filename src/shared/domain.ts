@@ -14,13 +14,14 @@ export interface QueueItem extends Listing {
   detail: Detail | null; detailStatus: 'read' | 'failed' | 'pending'; detailError: string | null;
   detailReadAt: string | null; reused: boolean;
 }
+export type CollectedDetail = { detail: Detail; readAt: string } | { error: string };
 export interface Run {
   id: number; startedAt: string; completedAt: string | null; status: 'running' | 'complete' | 'incomplete';
   total: number | null; pages: number; error: string | null; detailWarning?: string | null; mode: 'demo' | 'real';
 }
 export interface QueueEvent { protocol: string; kind: 'entry' | 'exit' | 'return' | 'analyst'; before: string | null; after: string | null }
 export interface ExtractionProgress {
-  stage: 'listing' | 'details';
+  stage: 'listing' | 'details' | 'reconciling';
   percent: number | null;
   listed: number;
   processed: number;
@@ -31,7 +32,7 @@ export interface ExtractionProgress {
 export interface UpdateState {
   attempt?: number;
   maxAttempts?: number;
-  phase: 'idle' | 'preparing' | 'authenticating' | 'listing' | 'details' | 'finalizing' | 'complete' | 'failed' | 'cancelled';
+  phase: 'idle' | 'preparing' | 'authenticating' | 'listing' | 'details' | 'reconciling' | 'finalizing' | 'complete' | 'failed' | 'cancelled';
   message: string;
   startedAt: string | null;
   completedAt: string | null;

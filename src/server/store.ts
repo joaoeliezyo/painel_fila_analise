@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { connectionConfig, type Profile } from '../collector/config.js';
 import { dirname } from 'node:path';
-import { analyst, isWeekendProcess, type Detail, type Listing, type QueueEvent, type QueueItem, type Run, type Snapshot } from '../shared/domain.js';
+import { analyst, isWeekendProcess, type CollectedDetail, type Detail, type Listing, type QueueEvent, type QueueItem, type Run, type Snapshot } from '../shared/domain.js';
 export class Store {
   db: DatabaseSync;
   constructor(path = connectionConfig().databasePath) {
@@ -60,18 +60,21 @@ export class Store {
   warnDetails(id: number, warning: string | null) { this.db.prepare('UPDATE runs SET detailWarning=? WHERE id=?').run(warning,id); }
   progress(id: number, pages: number, total: number) { this.db.prepare('UPDATE runs SET pages=?,total=? WHERE id=?').run(pages,total,id); }
   incomplete(id: number, pages: number, error: string, now: string) { this.db.prepare("UPDATE runs SET status='incomplete',pages=?,error=?,completedAt=? WHERE id=?").run(pages,error,now,id); }
-  publish(id: number, rows: Listing[], pages: number, now: string) {
+  publish(id: number, rows: Listing[], pages: number, now: string, details = new Map<string, CollectedDetail>(), detailWarning: string | null = null) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const previous = this.snapshot();
       const old = new Map(previous.items.map(i => [i.protocol, i]));
       const current = new Set(rows.map(r => r.protocol));
-      const insert = this.db.prepare('INSERT INTO items(runId,protocol,listing,detail,detailReadAt,reused) VALUES (?,?,?,?,?,?)');
+      const insert = this.db.prepare('INSERT INTO items(runId,protocol,listing,detail,detailStatus,detailError,detailReadAt,reused) VALUES (?,?,?,?,?,?,?,?)');
       const event = (e: QueueEvent) => this.db.prepare('INSERT INTO events VALUES (?,?,?,?,?)').run(id,e.protocol,e.kind,e.before,e.after);
       for (const row of rows) {
         const prior = old.get(row.protocol);
-        insert.run(id,row.protocol,JSON.stringify(row),prior?.detail ? JSON.stringify({ ...prior.detail, requirements: { ...prior.detail.requirements, fields: [] } }) : null,prior?.detailReadAt || null,prior?.detail ? 1 : 0);
-        if (prior?.detail) this.writeRequirements(id, row.protocol, prior.detail);
+        const result = details.get(row.protocol);
+        const fresh = result && 'detail' in result ? result : null;
+        const detail = fresh?.detail ?? prior?.detail;
+        insert.run(id,row.protocol,JSON.stringify(row),detail ? JSON.stringify({ ...detail, requirements: { ...detail.requirements, fields: [] } }) : null,fresh ? 'read' : result ? 'failed' : 'pending',result && 'error' in result ? result.error : null,fresh?.readAt ?? prior?.detailReadAt ?? null,detail && !fresh ? 1 : 0);
+        if (detail) this.writeRequirements(id, row.protocol, detail);
         if (!prior) {
           const ever = this.db.prepare("SELECT 1 FROM items JOIN runs ON runs.id=items.runId WHERE protocol=? AND status='complete' LIMIT 1").get(row.protocol);
           // The current run remains running until the transaction is committed.
@@ -79,7 +82,7 @@ export class Store {
         } else if (analyst(prior) !== analyst(row)) event({ protocol: row.protocol, kind: 'analyst', before: analyst(prior), after: analyst(row) });
       }
       for (const row of previous.items) if (!current.has(row.protocol)) event({ protocol: row.protocol, kind: 'exit', before: analyst(row), after: null });
-      this.db.prepare("UPDATE runs SET status='complete',total=?,pages=?,completedAt=? WHERE id=?").run(rows.length,pages,now,id);
+      this.db.prepare("UPDATE runs SET status='complete',total=?,pages=?,completedAt=?,detailWarning=? WHERE id=?").run(rows.length,pages,now,detailWarning,id);
       this.db.exec('COMMIT');
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }

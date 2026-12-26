@@ -34,7 +34,7 @@ test('KPIs, ordem das seções, filtros e detalhe acessível',async({page,reques
  expect(await page.locator('main').evaluate(el=>{const k=el.querySelector('.kpis')!,c=el.querySelector('.charts')!,t=el.querySelector('.queue')!;return !!(k.compareDocumentPosition(c)&Node.DOCUMENT_POSITION_FOLLOWING)&&!!(c.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING);})).toBe(true);
  await expect(page.locator('tbody tr')).toHaveCount(70);
  await page.screenshot({path:'test-results/painel-desktop.png'});
- await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000005');await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('tbody')).toContainText('Sem analista atribuído');
+ await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000005');await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('#fila tbody')).toContainText('Sem analista atribuído');
  await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('Analista Antigo Demo');await expect(page.getByRole('dialog')).toContainText('Responsável da listagem: Sem analista atribuído');
  await page.getByRole('button',{name:'Fechar detalhes'}).click();
  await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('');await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('unassigned');await expect(page.locator('tbody tr')).toHaveCount(14);
@@ -147,6 +147,9 @@ test('botão Atualizar dados acompanha autenticação automática, progresso, ca
  update={...update,phase:'details',message:'Lendo detalhes: 35 de 70 processos.',progress:{stage:'details',percent:75,listed:70,processed:35,failed:0,total:70,pages:7}};
  await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','75');
  await page.screenshot({path:'test-results/atualizacao-progresso.png'});
+ update={...update,phase:'reconciling',message:'Conferindo entradas, saídas e responsáveis antes de publicar a fila…',progress:{stage:'reconciling',percent:99,listed:70,processed:70,failed:0,total:70,pages:7}};
+ await expect(page.getByRole('region',{name:'Andamento da atualização'}).getByText('Conferindo a fila atual',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Atualizando…'})).toBeDisabled();await expect(page.getByRole('button',{name:'Cancelar atualização'})).toBeVisible();await expect(page.locator('tbody tr')).toHaveCount(70);
  items=initial.items.slice(0,2);update={...update,phase:'complete',message:'Dados atualizados com sucesso.',completedAt:new Date().toISOString(),progress:{stage:'details',percent:100,listed:2,processed:2,failed:0,total:2,pages:1}};
  await expect(page.locator('tbody tr')).toHaveCount(2);await expect(page.getByText('Dados atualizados com sucesso.',{exact:true})).toBeVisible();expect(starts).toBe(2);await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','100');
 });

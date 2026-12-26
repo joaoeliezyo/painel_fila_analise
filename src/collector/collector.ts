@@ -1,4 +1,4 @@
-import { parseTimestamp, QUEUE_STATUS, type Listing, type Detail, type ExtractionProgress } from '../shared/domain.js';
+import { parseTimestamp, QUEUE_STATUS, type Listing, type Detail, type ExtractionProgress, type CollectedDetail } from '../shared/domain.js';
 import type { Store } from '../server/store.js';
 export const ORIGIN = 'https://interno.piauidigital.pi.gov.br';
 export function safeUrl(raw: string, base = `${ORIGIN}/sigfacil/visualizar-processos/`) {
@@ -25,6 +25,9 @@ export function validateDetail(detail: Detail, protocol: string, timezone = 'Ame
   if (detail.lastMovement) detail.lastMovement = { ...detail.lastMovement, instant: parseTimestamp(detail.lastMovement.timestamp, timezone), timezone };
   return detail;
 }
+function detailError(error: unknown) {
+  return error instanceof Error && error.message === 'Protocolo REDESIM do detalhe divergente' ? 'O protocolo REDESIM retornado no detalhe não corresponde ao da listagem. Os dados divergentes não foram associados.' : 'Não foi possível ler ou validar o detalhe';
+}
 export async function retryDetail(store: Store, source: Source, protocol: string, now = new Date(), isolated = true) {
   if (isolated) store.acquire();
   try {
@@ -33,64 +36,118 @@ export async function retryDetail(store: Store, source: Source, protocol: string
     if (!row || snapshot.run?.mode !== source.mode) throw new Error('Protocolo ou fonte incompatível com a lista válida');
     try { store.saveDetail(protocol, validateDetail(await source.detail(row), protocol, snapshot.timezone), now.toISOString()); return true; }
     catch (error) {
-      store.failDetail(protocol, error instanceof Error && error.message === 'Protocolo REDESIM do detalhe divergente' ? 'O protocolo REDESIM retornado no detalhe não corresponde ao da listagem. Os dados divergentes não foram associados.' : 'Não foi possível ler ou validar o detalhe');
+      store.failDetail(protocol, detailError(error));
       return false;
     }
   } finally { if (isolated) store.finish(); }
 }
 
+// Validate each pass independently: a failed pass must never authorize removals.
+async function readListing(source: Source, signal?: AbortSignal, onPage?: (rows: Listing[], pages: number, total: number) => void) {
+  const rows: Listing[] = [], seen = new Set<string>();
+  let total: number | undefined;
+  for (let number = 1; number <= 10000; number++) {
+    if (signal?.aborted) throw new Error('Coleta cancelada pelo operador');
+    const page = await source.page(number);
+    if (!Number.isInteger(page.number) || page.number < 1 || !Number.isInteger(page.total) || page.total < 0) throw new Error('Página ou total inválido');
+    if (page.number !== number) throw new QueueChangedError('page', number, page.number);
+    if (total !== undefined && total !== page.total) throw new QueueChangedError('total', total, page.total);
+    total = page.total;
+    if (!page.rows.length && !(number === 1 && total === 0 && page.confirmedEmpty && !page.hasNext)) throw new Error('Página vazia sem confirmação de fila vazia');
+    for (const row of page.rows) {
+      if (seen.has(row.protocol)) throw new QueueChangedError('duplicate');
+      if (!row.protocol.trim() || row.status.trim() !== QUEUE_STATUS) throw new Error('Protocolo ausente ou status inesperado');
+      seen.add(row.protocol); rows.push({ ...row, url: safeUrl(row.url, source.listingUrl) });
+    }
+    onPage?.(rows, number, total);
+    if (rows.length > total || (page.hasNext && rows.length >= total)) throw new QueueChangedError('count', total, rows.length);
+    if (!page.hasNext) {
+      if (rows.length !== total) throw new QueueChangedError('count', total, rows.length);
+      return { rows, pages: number };
+    }
+  }
+  throw new Error('Limite de segurança da paginação atingido');
+}
+function listingSignature(rows: Listing[]) {
+  // Link tokens may change on a fresh search; compare the business fields instead.
+  return JSON.stringify(rows.map(({ protocol, analyst, status, company, filedAt }) => [protocol, analyst, status, company, filedAt]).sort((a,b) => a[0].localeCompare(b[0])));
+}
+class FinalListingError extends Error {}
+
 export async function collect(store: Store, source: Source, at: Date | (() => Date) = () => new Date(), signal?: AbortSignal, onProgress?: (progress: ExtractionProgress) => void) {
   const clock = typeof at === 'function' ? at : () => at;
   const id = store.start(source.mode, clock().toISOString());
-  const rows: Listing[] = []; const seen = new Set<string>(); let total: number | undefined; let pages = 0;
-  let processed = 0; let failed = 0;
+  let rows: Listing[] = [], total: number | null = null, pages = 0;
+  let processed = 0, failed = 0;
+  const details = new Map<string, CollectedDetail>();
   const report = (stage: ExtractionProgress['stage']) => onProgress?.({
-    stage, listed: rows.length, processed, failed, total: total ?? null, pages,
-    percent: total === undefined ? null : total === 0 ? 99 : Math.min(99, Math.floor((rows.length + processed) / (2 * total) * 100)),
+    stage, listed: rows.length, processed, failed, total, pages,
+    percent: total === null ? null : total === 0 ? 99 : Math.min(99, Math.floor((rows.length + processed) / (2 * total) * 100)),
   });
   try {
-    for (let number = 1; number <= 10000; number++) {
-      if (signal?.aborted) throw new Error('Coleta cancelada pelo operador');
-      const page = await source.page(number); pages++;
-      if (!Number.isInteger(page.number) || page.number < 1 || !Number.isInteger(page.total) || page.total < 0) throw new Error('Página ou total inválido');
-      if (page.number !== number) throw new QueueChangedError('page', number, page.number);
-      if (total !== undefined && total !== page.total) throw new QueueChangedError('total', total, page.total);
-      total = page.total;
-      if (!page.rows.length && !(number === 1 && total === 0 && page.confirmedEmpty && !page.hasNext)) throw new Error('Página vazia sem confirmação de fila vazia');
-      for (const row of page.rows) {
-        if (seen.has(row.protocol)) throw new QueueChangedError('duplicate');
-        if (!row.protocol.trim() || row.status.trim() !== QUEUE_STATUS) throw new Error('Protocolo ausente ou status inesperado');
-        seen.add(row.protocol); rows.push({ ...row, url: safeUrl(row.url, source.listingUrl) });
-      }
+    await readListing(source, signal, (listed, count, expected) => {
+      rows = listed; pages = count; total = expected;
       store.progress(id, pages, total);
       report('listing');
-      if (rows.length > total || (page.hasNext && rows.length >= total)) throw new Error('Paginação divergente');
-      if (!page.hasNext) {
-        if (rows.length !== total) throw new QueueChangedError('count', total, rows.length);
-        store.publish(id, rows, pages, clock().toISOString());
-        let consecutiveFailures = 0;
-        report('details');
-        for (const row of rows) {
-          if (signal?.aborted) throw new Error('Coleta cancelada pelo operador');
-          const read = await retryDetail(store, source, row.protocol, clock(), false);
-          processed++;
-          if (read) consecutiveFailures = 0;
-          else { failed++; consecutiveFailures++; }
-          report('details');
-          if (consecutiveFailures >= 3) {
-            store.warnDetails(id,'Leitura de detalhes interrompida após três falhas consecutivas. Os demais detalhes continuam pendentes para nova tentativa.');
-            break;
-          }
+    });
+    const initialProtocols = new Set(rows.map(row => row.protocol));
+    const timezone = store.snapshot().timezone;
+    let consecutiveFailures = 0, stoppedDetails = false;
+    report('details');
+    for (const row of rows) {
+      if (signal?.aborted) throw new Error('Coleta cancelada pelo operador');
+      try {
+        const detail = validateDetail(await source.detail(row), row.protocol, timezone);
+        details.set(row.protocol, { detail, readAt: clock().toISOString() });
+        consecutiveFailures = 0;
+      } catch (error) {
+        details.set(row.protocol, { error: detailError(error) });
+        failed++; consecutiveFailures++;
+      }
+      processed++;
+      report('details');
+      if (consecutiveFailures >= 3) { stoppedDetails = true; break; }
+    }
+    // Confirm a matching pair of complete listings, without repeating detail reads.
+    // The initial list can serve as the first member of the pair if nothing changed.
+    let previous: string | null = listingSignature(rows), confirmed = false;
+    report('reconciling');
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (signal?.aborted) throw new Error('Coleta cancelada pelo operador');
+      try {
+        if (source.reset) await source.reset();
+        else if (source.mode === 'real') throw new Error('Fonte sem reinício de consulta');
+        const final = await readListing(source, signal);
+        const signature = listingSignature(final.rows);
+        if (signature === previous) {
+          rows = final.rows; pages = final.pages; total = rows.length;
+          confirmed = true; break;
         }
-        return id;
+        previous = signature;
+      } catch {
+        // An interrupted pass cannot be compared with the following one.
+        previous = null;
       }
     }
-    throw new Error('Limite de segurança da paginação atingido');
+    if (signal?.aborted) throw new Error('Coleta cancelada pelo operador');
+    if (!confirmed) throw new FinalListingError('Conferência final não concluída: não foi possível confirmar a fila em até três consultas. A última lista válida foi preservada. Tente atualizar novamente.');
+    processed = rows.filter(row => details.has(row.protocol)).length;
+    failed = rows.filter(row => { const result = details.get(row.protocol); return result && 'error' in result; }).length;
+    const pending = rows.length - processed;
+    const arrivals = rows.filter(row => !initialProtocols.has(row.protocol)).length;
+    const warnings = [
+      ...(stoppedDetails && pending ? ['Leitura de detalhes interrompida após três falhas consecutivas.'] : []),
+      ...(arrivals ? [`${arrivals} processo(s) encontrado(s) na conferência final foram incluídos com detalhes pendentes.`] : []),
+      ...(pending ? [`${pending} detalhe(s) permanecem pendentes. Use Ler detalhes pendentes para continuar.`] : []),
+    ];
+    if (signal?.aborted) throw new Error('Coleta cancelada pelo operador');
+    store.publish(id, rows, pages, clock().toISOString(), details, warnings.join(' ') || null);
+    report('reconciling');
+    return id;
   } catch (error) {
     // Do not persist page content, URLs with query tokens, or raw browser errors.
-    const message = error instanceof QueueChangedError ? error.message : error instanceof Error && ['Coleta cancelada pelo operador', 'Sessão expirada', 'Página ou total inválido', 'Página vazia sem confirmação de fila vazia', 'Protocolo ausente ou status inesperado', 'Paginação divergente', 'Contagem final divergente', 'Destino de protocolo fora da origem permitida'].includes(error.message) ? error.message : 'Listagem incompleta: falha de leitura';
-    if (store.snapshot().run?.id === id) store.warnDetails(id,'Leitura de detalhes interrompida. A listagem completa foi preservada.');
-    else store.incomplete(id, pages, message, clock().toISOString());
+    const message = error instanceof QueueChangedError || error instanceof FinalListingError ? error.message : error instanceof Error && ['Coleta cancelada pelo operador', 'Sessão expirada', 'Página ou total inválido', 'Página vazia sem confirmação de fila vazia', 'Protocolo ausente ou status inesperado', 'Paginação divergente', 'Contagem final divergente', 'Destino de protocolo fora da origem permitida'].includes(error.message) ? error.message : 'Listagem incompleta: falha de leitura';
+    store.incomplete(id, pages, message, clock().toISOString());
     return id;
   } finally { store.finish(); }
 }

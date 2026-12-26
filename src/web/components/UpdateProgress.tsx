@@ -6,6 +6,7 @@ export const UPDATE_STAGES = {
   authenticating: 'Autenticando',
   listing: 'Extraindo a lista de processos',
   details: 'Extraindo os detalhes',
+  reconciling: 'Conferindo a fila atual',
   finalizing: 'Finalizando',
   complete: 'Atualização concluída',
   failed: 'Atualização não concluída',
@@ -13,7 +14,7 @@ export const UPDATE_STAGES = {
 };
 export function UpdateProgress({ state }: { state: UpdateState | undefined }) {
   if (!state || state.phase === 'idle') return null;
-  const active = ['preparing', 'authenticating', 'listing', 'details', 'finalizing'].includes(state.phase);
+  const active = ['preparing', 'authenticating', 'listing', 'details', 'reconciling', 'finalizing'].includes(state.phase);
   const value = state.progress?.percent ?? (active ? undefined : 0);
   const counts = state.progress;
   return <section className={`update-progress ${state.phase === 'failed' ? 'update-failed' : ''}`} aria-label="Andamento da atualização">

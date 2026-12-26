@@ -30,7 +30,7 @@ export function App() {
   const current=items.find(i=>i.protocol===selected);
   const stale=snapshot?.run?.completedAt && now-Date.parse(snapshot.run.completedAt)>15*60000;
   const update=snapshot?.update;
-  const updating=!!update && ['preparing','authenticating','listing','details','finalizing'].includes(update.phase);
+  const updating=!!update && ['preparing','authenticating','listing','details','reconciling','finalizing'].includes(update.phase);
   const collecting=busy||updating||snapshot?.collecting||snapshot?.latestAttempt?.status==='running';
   const demo=snapshot?.sourceMode==='demo';
   return <><header className="institutional-header"><div className="page-width header-content"><a className="brand" href="#inicio" aria-label="JUCEPI · início"><img src="/logo-independente.svg" alt="JUCEPI"/></a><div className="header-title"><div className="eyebrow">Junta Comercial do Piauí · JUCEPI</div><h1>Fila de análise singular</h1></div><span className="badge">{snapshot?.sourceMode==='real'?'Dados coletados':'Demonstração · dados fictícios'}</span></div></header>

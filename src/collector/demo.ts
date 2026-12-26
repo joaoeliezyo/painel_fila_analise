@@ -10,7 +10,7 @@ export function demoSource(scenario: Scenario = 'normal', now = new Date()): Sou
     const i = start + idx;
     return { protocol: `DEMO${String(i).padStart(8,'0')}`, url: `https://interno.piauidigital.pi.gov.br/sigfacil/processo/DEMO${String(i).padStart(8,'0')}`, company: `Empresa Fictícia ${String(i).padStart(3,'0')} Ltda.`, filedAt: '01/12/2026', status: QUEUE_STATUS, analyst: scenario === 'changes' && i === 2 ? 'Carla Demo' : names[(i-1) % names.length] };
   });
-  return { mode: 'demo', async page(number): Promise<PageResult> {
+  return { mode: 'demo', async reset() {}, async page(number): Promise<PageResult> {
     if (scenario === 'expired' && number === 2) throw new Error('Sessão expirada');
     if (scenario === 'pagination-error' && number === 3) throw new Error('Carregamento');
     const index = scenario === 'repeated' && number === 2 ? 0 : number-1;
