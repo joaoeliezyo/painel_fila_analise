@@ -2,6 +2,7 @@
   "search":{"status":"#status","filed":"#filed","submit":"#search","ready":"#ready","clear":[]},
   "list":{"rows":"#results tbody tr","protocol":".protocol a","company":".company","filedAt":".filed","status":".status","analyst":".analyst","total":"#total","page":"#page","next":"#next","empty":"#empty"},
   "detail":{
+    "protocol":"#process .pair:has(dt:text-is(\"Protocolo REDESIM\")) dd",
     "process":{"root":"#process","row":".pair","label":"dt","value":"dd","empty":".empty"},
     "company":{"root":"#company","row":".pair","label":"dt","value":"dd","empty":".empty","expand":"#company-toggle"},
     "requirements":{"root":"#requirements","row":".record","label":".label","value":".value","empty":".empty","expand":"#requirements-toggle"},

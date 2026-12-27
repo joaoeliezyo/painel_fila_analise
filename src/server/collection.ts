@@ -46,8 +46,9 @@ export class CollectionController {
         progress({ ...initialProgress(), stage: 'details', percent: 0, total: targets.length, listed: targets.length });
         for (const row of targets) {
           if (signal.aborted) throw new SessionError('Atualização cancelada.');
-          const read = await retryDetail(this.store, session.source, row.protocol);
-          processed++;if (read) consecutiveFailures = 0;else { failed++;consecutiveFailures++; }
+          let identityMismatch = false;
+          const read = await retryDetail(this.store, session.source, row.protocol, new Date(), true, kind => { identityMismatch = kind === 'identity'; });
+          processed++;if (read) consecutiveFailures = 0;else { failed++;consecutiveFailures = identityMismatch ? 0 : consecutiveFailures + 1; }
           progress({ ...initialProgress(), stage: 'details', percent: targets.length ? Math.min(99, Math.floor(processed / targets.length * 100)) : 99, total: targets.length, listed: targets.length, processed, failed });
           if (consecutiveFailures >= 3) break;
         }

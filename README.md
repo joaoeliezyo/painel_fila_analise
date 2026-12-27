@@ -39,9 +39,17 @@ Preencha o arquivo no computador do servidor. Não envie as credenciais pelo cha
 
 No painel, clique em **Atualizar dados**. A aplicação autentica em um navegador invisível e consulta a fila e os detalhes. Nenhuma janela de login ou confirmação pelo terminal é necessária. O botão de releitura de um detalhe usa o mesmo fluxo. **Cancelar atualização** encerra a operação e preserva os dados válidos.
 
+Processos com uma leitura completa salva passam a verificar Exigência, Histórico de Andamento do Processo e Atribuições em cada atualização. A exigência pode ser alterada ou ficar vazia; seus registros são atualizados somente após confirmar a leitura da seção. A identificação REDESIM é conferida antes de abrir as demais seções, e o responsável atual continua vindo da listagem final. Dados do processo e da empresa são preservados; processos novos ou sem dados válidos recebem leitura completa. Falha em qualquer seção mutável preserva os dados anteriores e sinaliza a leitura como falha. O reaproveitamento também funciona quando um processo retorna à fila. A data da leitura completa é mantida, separada da data de atualização do histórico. Se a atualização falhar, os valores anteriores permanecem disponíveis com indicação de falha e podem ser relidos pelo painel.
+
 Quando uma coleta deixa detalhes pendentes, o botão **Ler detalhes pendentes** retoma somente esses registros, com nova autenticação automática, sem refazer a lista já validada. Divergências entre o protocolo REDESIM do detalhe e o da listagem são mantidas como falha, sem associar os dados ao processo errado. O motivo aparece no diálogo de detalhes.
 
 Se o total ou a paginação mudar enquanto o coletor percorre a fila, a aplicação refaz a pesquisa automaticamente até três vezes na mesma sessão autenticada, sem repetir o login. O painel informa a tentativa atual e o motivo. Cada leitura aguarda o término do AJAX da tabela. Somente uma lista completa e consistente é publicada; se a fila continuar mudando, a última lista válida é mantida e a mensagem explica a divergência observada.
+
+Processos vinculados têm dados e andamentos próprios. A presença do protocolo em “Processos Vinculados” confirma a relação, mas não autoriza associar os dados da matriz ao processo da filial. A leitura só é aceita quando o REDESIM do detalhe próprio coincide com o protocolo da fila. Divergências de identificação ficam restritas ao processo afetado e não contam para o limite de falhas de acesso; o erro registra o protocolo esperado e o encontrado.
+
+A coleta normal usa duas abas independentes para os detalhes, mantendo a paginação e a conferência final em sequência. Resultados são associados e contabilizados na ordem da listagem; se o limite de três falhas consecutivas de leitura ou acesso for atingido, o par já iniciado termina e novos pares não são agendados. A publicação continua sendo feita somente após a conferência final.
+
+As páginas da coleta reaproveitam o cache nativo do Chromium para arquivos estáticos. Documentos e requisições de dados (XHR/fetch) usam cabeçalhos que impedem reaproveitar respostas antigas. A validação de destino continua ativa antes das navegações e nos redirecionamentos, sem interceptar todos os arquivos estáticos. Campos de cada seção e os dados de cada página da fila são extraídos em lote, após o carregamento confirmado.
 
 Após ler os detalhes, o coletor refaz somente a listagem para conferir entradas, saídas e responsáveis. A publicação exige duas listagens completas consecutivas com os mesmos protocolos e dados da tabela; se nada mudou, a listagem inicial e a primeira conferência bastam. São permitidas até três consultas finais, sem repetir os detalhes nem o login. Mudanças de protocolo ou responsável são detectadas mesmo quando o total permanece igual. Processos cuja saída foi confirmada deixam a fila exibida, atribuições atualizam o responsável e entradas novas ficam com detalhes pendentes para releitura. A lista final, os detalhes disponíveis e os eventos são publicados juntos, em uma transação. Enquanto isso, o painel mantém a última coleta válida. Se a conferência falhar, não são publicadas remoções ou alterações parciais. A conferência reduz a defasagem, mas não bloqueia alterações no sistema de origem após a última leitura.
 
@@ -144,3 +152,15 @@ SIGFACIL_PROFILE=real npm start
 Os dados coletados ficam em `data/real.sqlite`. O modo de demonstração continua separado em `data/demo.sqlite`, exclusivamente para testes com dados fictícios. O nome interno `real` identifica os dados coletados, sem representar um segundo ambiente de acesso.
 
 Bancos antigos, inclusive `data/homologacao.sqlite`, são preservados como arquivos históricos; eles não são mesclados automaticamente com a fila coletada. A nova configuração não abre nem modifica esses bancos.
+
+### Medição do tempo de coleta
+
+Com Node 24 e as credenciais locais configuradas, é possível medir somente a versão atual:
+
+```bash
+npm run benchmark:collection -- optimized
+```
+
+Cada comando executa uma coleta real, incluindo a conferência final, e atualiza a lista válida do banco configurado. Os relatórios em `data/benchmarks/` registram tempos, quantidade de leituras completas e de atualizações parciais, falhas e pendências. Não registram protocolos, empresas ou credenciais. O tempo de autenticação e preparação inicial é separado do tempo de coleta. Compare também a quantidade de processos e as falhas: variações na fila e no serviço podem afetar o resultado.
+
+Os resultados históricos `before.json` e `after.json` foram preservados; a nova medição está em `optimized.json`. A opção `--full` força a leitura completa, mantendo cache, duas abas e extração em lote; ela não recria a versão histórica sequencial. O [comparativo das três versões](docs/DESEMPENHO_COLETA.md) detalha os tempos e os limites da medição.

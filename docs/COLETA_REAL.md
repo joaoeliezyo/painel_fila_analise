@@ -32,9 +32,17 @@ Preencha `.auth/credentials.json` com `username` e `password` do usuário de lei
 
 Inicie com `npm start`, abra `http://127.0.0.1:3001` e clique em **Atualizar dados**. O servidor abre um navegador headless com contexto temporário, preenche o formulário observado no site oficial e confirma o acesso ao formulário da fila. O mapa da autenticação fica em `config/selectors.login.json`; `SIGFACIL_LOGIN_SELECTORS` permite substituí-lo.
 
+Processos com uma leitura completa salva passam a verificar Exigência, Histórico de Andamento do Processo e Atribuições em cada atualização. A exigência pode ser alterada ou ficar vazia; seus registros são atualizados somente após confirmar a leitura da seção. A identificação REDESIM é conferida antes de abrir as demais seções, e o responsável atual continua vindo da listagem final. Dados do processo e da empresa são preservados; processos novos ou sem dados válidos recebem leitura completa. Falha em qualquer seção mutável preserva os dados anteriores e sinaliza a leitura como falha. O reaproveitamento também funciona quando um processo retorna à fila. A data da leitura completa é mantida, separada da data de atualização do histórico. Se a atualização falhar, os valores anteriores permanecem disponíveis com indicação de falha e podem ser relidos pelo painel.
+
 Quando uma coleta deixa detalhes pendentes, o botão **Ler detalhes pendentes** retoma somente esses registros, com nova autenticação automática, sem refazer a lista já validada. Divergências entre o protocolo REDESIM do detalhe e o da listagem são mantidas como falha, sem associar os dados ao processo errado. O motivo aparece no diálogo de detalhes.
 
 Se o total ou a paginação mudar enquanto o coletor percorre a fila, a aplicação refaz a pesquisa automaticamente até três vezes na mesma sessão autenticada, sem repetir o login. O painel informa a tentativa atual e o motivo. Cada leitura aguarda o término do AJAX da tabela. Somente uma lista completa e consistente é publicada; se a fila continuar mudando, a última lista válida é mantida e a mensagem explica a divergência observada.
+
+Processos vinculados têm dados e andamentos próprios. A presença do protocolo em “Processos Vinculados” confirma a relação, mas não autoriza associar os dados da matriz ao processo da filial. A leitura só é aceita quando o REDESIM do detalhe próprio coincide com o protocolo da fila. Divergências de identificação ficam restritas ao processo afetado e não contam para o limite de falhas de acesso; o erro registra o protocolo esperado e o encontrado.
+
+A coleta normal usa duas abas independentes para os detalhes, mantendo a paginação e a conferência final em sequência. Resultados são associados e contabilizados na ordem da listagem; se o limite de três falhas consecutivas de leitura ou acesso for atingido, o par já iniciado termina e novos pares não são agendados. A publicação continua sendo feita somente após a conferência final.
+
+As páginas da coleta reaproveitam o cache nativo do Chromium para arquivos estáticos. Documentos e requisições de dados (XHR/fetch) usam cabeçalhos que impedem reaproveitar respostas antigas. A validação de destino continua ativa antes das navegações e nos redirecionamentos, sem interceptar todos os arquivos estáticos. Campos de cada seção e os dados de cada página da fila são extraídos em lote, após o carregamento confirmado.
 
 Após ler os detalhes, o coletor refaz somente a listagem para conferir entradas, saídas e responsáveis. A publicação exige duas listagens completas consecutivas com os mesmos protocolos e dados da tabela; se nada mudou, a listagem inicial e a primeira conferência bastam. São permitidas até três consultas finais, sem repetir os detalhes nem o login. Mudanças de protocolo ou responsável são detectadas mesmo quando o total permanece igual. Processos cuja saída foi confirmada deixam a fila exibida, atribuições atualizam o responsável e entradas novas ficam com detalhes pendentes para releitura. A lista final, os detalhes disponíveis e os eventos são publicados juntos, em uma transação. Enquanto isso, o painel mantém a última coleta válida. Se a conferência falhar, não são publicadas remoções ou alterações parciais. A conferência reduz a defasagem, mas não bloqueia alterações no sistema de origem após a última leitura.
 
@@ -59,7 +67,7 @@ SIGFACIL_SELECTORS=/caminho/privado/seletores.json \
 npm run collect
 ```
 
-Abre Chromium **visível** no login oficial. O operador autentica manualmente e confirma no terminal. A mesma sessão abre a listagem; outra aba é reaproveitada para os detalhes sequenciais. Não há perfil persistente nem gravação de cookies/storageState. O painel não compartilha a sessão.
+Abre Chromium **visível** no login oficial. O operador autentica manualmente e confirma no terminal. A mesma sessão abre a listagem; duas abas são reaproveitadas para os detalhes em paralelo. Não há perfil persistente nem gravação de cookies/storageState. O painel não compartilha a sessão.
 
 ```bash
 SIGFACIL_PROFILE=real npm start
@@ -102,4 +110,4 @@ A origem permitida para detalhes deriva de `listingUrl`; links relativos são re
 
 A estrutura observada exige aguardar conteúdo AJAX: protocolo REDESIM carregado em Dados do Processo, pares `dl/dt/dd` de Empresa, linhas de Exigência ou a mensagem `Nenhum registro encontrado`, e linhas do histórico. Atribuições sem registros só são aceitas quando o bloco está expandido, seu conteúdo é vazio e o AJAX jQuery terminou. Estados desconhecidos não são classificados como vazios.
 
-A leitura dos detalhes para após três falhas consecutivas, preservando a lista completa e deixando o restante pendente. O painel mostra o motivo da interrupção. A listagem e os detalhes continuam com estados separados; uma aba fechada ou seção ainda desconhecida não deve provocar navegação por toda a fila com falhas repetidas.
+A leitura dos detalhes para após três falhas consecutivas de leitura ou acesso, preservando a lista completa e deixando o restante pendente. O painel mostra o motivo da interrupção. A listagem e os detalhes continuam com estados separados; uma aba fechada ou seção ainda desconhecida não deve provocar navegação por toda a fila com falhas repetidas.

@@ -12,6 +12,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, startedAt TEXT NOT NULL, completedAt TEXT, status TEXT NOT NULL, total INTEGER, pages INTEGER DEFAULT 0, error TEXT, mode TEXT NOT NULL);
       CREATE UNIQUE INDEX IF NOT EXISTS one_running ON runs(status) WHERE status='running';
       CREATE TABLE IF NOT EXISTS items(runId INTEGER NOT NULL REFERENCES runs(id), protocol TEXT NOT NULL, listing TEXT NOT NULL, detail TEXT, detailStatus TEXT NOT NULL DEFAULT 'pending', detailError TEXT, detailReadAt TEXT, reused INTEGER DEFAULT 0, PRIMARY KEY(runId,protocol));
+      CREATE INDEX IF NOT EXISTS items_protocol_run ON items(protocol,runId DESC);
       CREATE TABLE IF NOT EXISTS requirements(runId INTEGER NOT NULL, protocol TEXT NOT NULL, ordinal INTEGER NOT NULL, fields TEXT NOT NULL, PRIMARY KEY(runId,protocol,ordinal), FOREIGN KEY(runId,protocol) REFERENCES items(runId,protocol));
       CREATE TABLE IF NOT EXISTS environment(id INTEGER PRIMARY KEY CHECK(id=1), profile TEXT NOT NULL, origin TEXT);
       CREATE TABLE IF NOT EXISTS collector_lock(id INTEGER PRIMARY KEY CHECK(id=1));
@@ -19,6 +20,7 @@ export class Store {
     `);
     if (!this.db.prepare('PRAGMA table_info(collector_lock)').all().some(c => c.name === 'ownerPid')) this.db.exec('ALTER TABLE collector_lock ADD COLUMN ownerPid INTEGER');
     if (!this.db.prepare('PRAGMA table_info(runs)').all().some(c => c.name === 'detailWarning')) this.db.exec('ALTER TABLE runs ADD COLUMN detailWarning TEXT');
+    if (!this.db.prepare('PRAGMA table_info(items)').all().some(c => c.name === 'historyReadAt')) this.db.exec('ALTER TABLE items ADD COLUMN historyReadAt TEXT');
   }
   bindEnvironment(profile: Profile, origin?: string) {
     this.db.exec('BEGIN IMMEDIATE');
@@ -66,14 +68,20 @@ export class Store {
       const previous = this.snapshot();
       const old = new Map(previous.items.map(i => [i.protocol, i]));
       const current = new Set(rows.map(r => r.protocol));
-      const insert = this.db.prepare('INSERT INTO items(runId,protocol,listing,detail,detailStatus,detailError,detailReadAt,reused) VALUES (?,?,?,?,?,?,?,?)');
+      const insert = this.db.prepare('INSERT INTO items(runId,protocol,listing,detail,detailStatus,detailError,detailReadAt,historyReadAt,reused) VALUES (?,?,?,?,?,?,?,?,?)');
       const event = (e: QueueEvent) => this.db.prepare('INSERT INTO events VALUES (?,?,?,?,?)').run(id,e.protocol,e.kind,e.before,e.after);
       for (const row of rows) {
         const prior = old.get(row.protocol);
         const result = details.get(row.protocol);
         const fresh = result && 'detail' in result ? result : null;
-        const detail = fresh?.detail ?? prior?.detail;
-        insert.run(id,row.protocol,JSON.stringify(row),detail ? JSON.stringify({ ...detail, requirements: { ...detail.requirements, fields: [] } }) : null,fresh ? 'read' : result ? 'failed' : 'pending',result && 'error' in result ? result.error : null,fresh?.readAt ?? prior?.detailReadAt ?? null,detail && !fresh ? 1 : 0);
+        const cached = !fresh && !prior?.detail ? this.latestDetail(row.protocol) : null;
+        const detail = fresh?.detail ?? prior?.detail ?? cached?.detail;
+        const status = fresh ? 'read' : result ? 'failed' : 'pending';
+        const error = result && 'error' in result ? result.error : null;
+        const readAt = fresh?.readAt ?? prior?.detailReadAt ?? cached?.readAt ?? null;
+        const historyReadAt = fresh?.historyReadAt ?? fresh?.readAt ?? prior?.historyReadAt ?? prior?.detailReadAt ?? cached?.historyReadAt ?? null;
+        const storedDetail = detail ? JSON.stringify({ ...detail, requirements: { ...detail.requirements, fields: [] } }) : null;
+        insert.run(id,row.protocol,JSON.stringify(row),storedDetail,status,error,readAt,historyReadAt,detail && !fresh ? 1 : 0);
         if (detail) this.writeRequirements(id, row.protocol, detail);
         if (!prior) {
           const ever = this.db.prepare("SELECT 1 FROM items JOIN runs ON runs.id=items.runId WHERE protocol=? AND status='complete' LIMIT 1").get(row.protocol);
@@ -87,16 +95,24 @@ export class Store {
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
   private currentId(): number { const r = this.db.prepare("SELECT id FROM runs WHERE status='complete' ORDER BY id DESC LIMIT 1").get(); if (!r) throw new Error('Sem lista válida'); return Number(r.id); }
+  latestDetail(protocol: string): { detail: Detail; readAt: string; historyReadAt: string } | null {
+    // Keep cached data for returning processes, including a previous detail retained after a history failure.
+    const row = this.db.prepare("SELECT i.* FROM items i JOIN runs r ON r.id=i.runId WHERE r.status='complete' AND i.protocol=? AND i.detail IS NOT NULL AND i.detailReadAt IS NOT NULL ORDER BY i.runId DESC LIMIT 1").get(protocol);
+    if (!row) return null;
+    const detail: Detail = JSON.parse(String(row.detail));
+    detail.requirements.fields = this.db.prepare('SELECT fields FROM requirements WHERE runId=? AND protocol=? ORDER BY ordinal').all(row.runId,protocol).map(r => JSON.parse(String(r.fields)));
+    return { detail, readAt: String(row.detailReadAt), historyReadAt: String(row.historyReadAt ?? row.detailReadAt) };
+  }
   private writeRequirements(id: number, protocol: string, detail: Detail) {
     this.db.prepare('DELETE FROM requirements WHERE runId=? AND protocol=?').run(id,protocol);
     detail.requirements.fields.forEach((fields, i) => this.db.prepare('INSERT INTO requirements VALUES (?,?,?,?)').run(id,protocol,i,JSON.stringify(fields)));
   }
-  saveDetail(protocol: string, detail: Detail, now: string) {
+  saveDetail(protocol: string, detail: Detail, now: string, fullReadAt = now) {
     const id = this.currentId();
     this.db.exec('BEGIN IMMEDIATE');
     try {
       this.writeRequirements(id,protocol,detail);
-      this.db.prepare("UPDATE items SET detail=?,detailStatus='read',detailError=NULL,detailReadAt=?,reused=0 WHERE runId=? AND protocol=?").run(JSON.stringify({ ...detail, requirements: { ...detail.requirements, fields: [] } }),now,id,protocol);
+      this.db.prepare("UPDATE items SET detail=?,detailStatus='read',detailError=NULL,detailReadAt=?,historyReadAt=?,reused=0 WHERE runId=? AND protocol=?").run(JSON.stringify({ ...detail, requirements: { ...detail.requirements, fields: [] } }),fullReadAt,now,id,protocol);
       this.db.exec('COMMIT');
     } catch (e) { this.db.exec('ROLLBACK'); throw e; }
   }
@@ -107,7 +123,7 @@ export class Store {
     const items: QueueItem[] = run ? this.db.prepare('SELECT * FROM items WHERE runId=?').all(run.id).map(row => {
       const detail: Detail | null = row.detail ? JSON.parse(String(row.detail)) : null;
       if (detail) detail.requirements.fields = this.db.prepare('SELECT fields FROM requirements WHERE runId=? AND protocol=? ORDER BY ordinal').all(run.id,String(row.protocol)).map(r => JSON.parse(String(r.fields)));
-      return { ...JSON.parse(String(row.listing)), detail, detailStatus: row.detailStatus, detailError: row.detailError, detailReadAt: row.detailReadAt, reused: Boolean(row.reused) } as QueueItem;
+      return { ...JSON.parse(String(row.listing)), detail, detailStatus: row.detailStatus, detailError: row.detailError, detailReadAt: row.detailReadAt, historyReadAt: row.historyReadAt ?? row.detailReadAt, reused: Boolean(row.reused) } as QueueItem;
     }) : [];
     const timezone = process.env.TIMEZONE || 'America/Fortaleza';
     let previousItems: QueueItem[] = [];

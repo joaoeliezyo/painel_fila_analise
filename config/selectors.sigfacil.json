@@ -47,6 +47,7 @@
     "empty": ":not(*)"
   },
   "detail": {
+    "protocol": "#card-dados-processo #protocolo_redesim",
     "process": {
       "root": "#card-dados-processo:has(#protocolo_redesim)",
       "row": "dl:has(dt):not(.botoes-parecer-card)",

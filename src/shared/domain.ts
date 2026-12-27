@@ -10,11 +10,12 @@ export interface Detail {
   lastMovement: { type: string; timestamp: string; instant?: string | null; timezone?: string } | null;
   lastAssignment: { name: string; timestamp?: string } | null;
 }
+export type DetailUpdates = Pick<Detail, 'protocol' | 'requirements' | 'lastMovement' | 'lastAssignment'>;
 export interface QueueItem extends Listing {
   detail: Detail | null; detailStatus: 'read' | 'failed' | 'pending'; detailError: string | null;
-  detailReadAt: string | null; reused: boolean;
+  detailReadAt: string | null; historyReadAt?: string | null; reused: boolean;
 }
-export type CollectedDetail = { detail: Detail; readAt: string } | { error: string };
+export type CollectedDetail = { detail: Detail; readAt: string; historyReadAt?: string } | { error: string; identityMismatch?: boolean };
 export interface Run {
   id: number; startedAt: string; completedAt: string | null; status: 'running' | 'complete' | 'incomplete';
   total: number | null; pages: number; error: string | null; detailWarning?: string | null; mode: 'demo' | 'real';

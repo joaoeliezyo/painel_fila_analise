@@ -140,3 +140,19 @@ test('entrada encontrada na conferência fica pendente e pode ser lida sem repet
   assert.equal(store.snapshot().items.every(i=>i.detailStatus==='read'),true);assert.equal(store.snapshot().run!.detailWarning,null);
  }finally{await controller.close();store.close();}
 });
+
+test('retomada de pendentes continua após divergências de identificação',async()=>{
+ const store=new Store(':memory:');const base=demoSource();const rows=(await base.page(1)).rows.slice(0,6);
+ const now=new Date().toISOString();const id=store.start('real',now);store.publish(id,rows,1,now);store.finish();
+ const source={...base,mode:'real' as const,detail:async(row:typeof rows[number])=>{
+  const detail=await base.detail(row);return rows.findIndex(item=>item.protocol===row.protocol)<3?{...detail,protocol:'OUTRO'}:detail;
+ }};
+ const controller=new CollectionController(store,connectionConfig('real',{}),async()=>({source,close:async()=>{}}));
+ try {
+  controller.start(undefined,true);await finished(controller);
+  assert.equal(controller.state.phase,'complete');assert.equal(controller.state.progress?.processed,6);
+  assert.equal(store.snapshot().items.filter(i=>i.detailStatus==='failed').length,3);
+  assert.equal(store.snapshot().items.filter(i=>i.detailStatus==='read').length,3);
+  assert.equal(store.snapshot().items.filter(i=>i.detailStatus==='pending').length,0);
+ }finally{await controller.close();store.close();}
+});
