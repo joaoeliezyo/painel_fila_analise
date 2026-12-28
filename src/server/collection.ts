@@ -1,7 +1,8 @@
-import { collect, retryDetail, QUEUE_CHANGED_PREFIX } from '../collector/collector.js';
+import { collect, retryDetail } from '../collector/collector.js';
 import { openCollectionSession, SessionError, type CollectionSession, type SessionPhase } from '../collector/session.js';
 import type { ConnectionConfig } from '../collector/config.js';
 import type { UpdateState, ExtractionProgress } from '../shared/domain.js';
+import { ReadFailure } from '../collector/errors.js';
 import type { Store } from './store.js';
 
 type SessionFactory = (signal: AbortSignal, phase: (value: SessionPhase) => void) => Promise<CollectionSession>;
@@ -24,7 +25,7 @@ export class CollectionController {
     if (this.active || this.store.snapshot().collecting || this.store.snapshot().latestAttempt?.status === 'running') throw new Error('Já existe uma atualização em andamento.');
     this.store.acquire();
     this.abort = new AbortController();
-    this.state = { phase: 'preparing', message: messages.preparing, startedAt: new Date().toISOString(), completedAt: null, attempt: 1, maxAttempts: protocol || pendingOnly ? 1 : 3, progress: initialProgress() };
+    this.state = { phase: 'preparing', message: messages.preparing, startedAt: new Date().toISOString(), completedAt: null, attempt: 1, maxAttempts: 1, progress: initialProgress() };
     this.task = this.run(this.abort.signal, protocol, pendingOnly).finally(() => { this.task = undefined; this.abort = undefined; });
     return this.state;
   }
@@ -34,54 +35,46 @@ export class CollectionController {
     let session: CollectionSession | undefined;let reserved = true;
     const progress = (value: ExtractionProgress) => {
       this.state = { ...this.state, phase: value.stage, progress: value,
-        message: `${this.state.attempt && this.state.attempt > 1 ? `Tentativa ${this.state.attempt} de ${this.state.maxAttempts} · ` : ''}${value.stage === 'reconciling' ? 'Conferindo entradas, saídas e responsáveis antes de publicar a fila…' : value.stage === 'listing' ? `Lendo a fila: ${value.listed} de ${value.total ?? '—'} processos, em ${value.pages} página(s).` : `Lendo detalhes: ${value.processed} de ${value.total ?? '—'} processos${value.failed ? ` · ${value.failed} falha(s)` : ''}.`}` };
+        message: `${this.state.attempt && this.state.attempt > 1 ? `Tentativa ${this.state.attempt} de ${this.state.maxAttempts} · ` : ''}${value.stage === 'reconciling' ? 'Conferindo vínculos e ausências antes de publicar a atualização…' : value.stage === 'listing' ? `Lendo a fila: ${value.listed} de ${value.total ?? '—'} processos, em ${value.pages} página(s).` : `Lendo detalhes${value.retries ? ` · ${value.retries} nova(s) tentativa(s)` : ''}: ${value.processed} de ${value.total ?? '—'} processos${value.failed ? ` · ${value.failed} falha(s)` : ''}.`}` };
     };
     try {
       session = await this.session(signal, phase => { this.state = { ...this.state, phase, message: messages[phase] }; });
       if (signal.aborted) throw new SessionError('Atualização cancelada.');
       this.store.finish();reserved = false;
       if (pendingOnly) {
-        const targets = this.store.snapshot().items.filter(item => item.detailStatus === 'pending');
-        let processed = 0;let failed = 0;let consecutiveFailures = 0;
+        const targets = this.store.snapshot().items.filter(item => ['pending','partial','failed'].includes(item.detailStatus));
+        let processed = 0;let failed = 0;const retryProtocols: string[] = [];
         progress({ ...initialProgress(), stage: 'details', percent: 0, total: targets.length, listed: targets.length });
         for (const row of targets) {
           if (signal.aborted) throw new SessionError('Atualização cancelada.');
           let identityMismatch = false;
           const read = await retryDetail(this.store, session.source, row.protocol, new Date(), true, kind => { identityMismatch = kind === 'identity'; });
-          processed++;if (read) consecutiveFailures = 0;else { failed++;consecutiveFailures = identityMismatch ? 0 : consecutiveFailures + 1; }
+          processed++;if (!read && !identityMismatch) { failed++;retryProtocols.push(row.protocol); }
           progress({ ...initialProgress(), stage: 'details', percent: targets.length ? Math.min(99, Math.floor(processed / targets.length * 100)) : 99, total: targets.length, listed: targets.length, processed, failed });
-          if (consecutiveFailures >= 3) break;
         }
+        for (const target of retryProtocols) {
+          if (signal.aborted) throw new SessionError('Atualização cancelada.');
+          await retryDetail(this.store,session.source,target,new Date(),true,undefined,2);
+        }
+        // A deferred child may be resolved when its principal is read later in this pass.
+        failed = this.store.snapshot().items.filter(item => targets.some(row => row.protocol === item.protocol) && ['failed','partial'].includes(item.detailStatus)).length;
+        progress({ ...initialProgress(), stage: 'details', percent: targets.length ? Math.min(99, Math.floor(processed / targets.length * 100)) : 99, total: targets.length, listed: targets.length, processed, failed });
       } else if (protocol) {
         progress({ ...initialProgress(), stage: 'details', percent: 0, total: 1, listed: 1 });
         const read = await retryDetail(this.store, session.source, protocol);
         progress({ ...initialProgress(), stage: 'details', percent: 99, total: 1, listed: 1, processed: 1, failed: read ? 0 : 1 });
-        if (!read) throw new SessionError('Não foi possível ler o detalhe. Tente atualizar novamente.');
+        if (!read && this.store.snapshot().items.find(item=>item.protocol===protocol)?.detailStatus!=='partial') throw new SessionError('Não foi possível ler o detalhe. Tente atualizar novamente.');
       } else {
-        for (let attempt = 1; attempt <= 3; attempt++) {
-          await collect(this.store, session.source, () => new Date(), signal, progress);
-          if (signal.aborted) throw new SessionError('Atualização cancelada.');
-          const result = this.store.snapshot().latestAttempt;
-          if (result?.status === 'complete') break;
-          const changed = result?.error?.startsWith(QUEUE_CHANGED_PREFIX);
-          if (!changed || attempt === 3 || !session.source.reset) {
-            const reason = result?.error || 'Não foi possível ler toda a listagem.';
-            throw new SessionError(`${reason} ${changed && attempt === 3 ? 'A fila continuou mudando após três tentativas. ' : ''}A última lista válida foi preservada. Tente atualizar novamente.`);
-          }
-          // Keep the lock while restarting the query in the same authenticated session.
-          this.store.acquire();reserved = true;
-          this.state = { ...this.state, phase: 'listing', attempt: attempt + 1, progress: initialProgress(),
-            message: `${result?.error} Refazendo a consulta automaticamente: tentativa ${attempt + 1} de 3.` };
-          await session.source.reset();
-          if (signal.aborted) throw new SessionError('Atualização cancelada.');
-          this.store.finish();reserved = false;
-        }
+        await collect(this.store,session.source,()=>new Date(),signal,progress);
+        if (signal.aborted) throw new SessionError('Atualização cancelada.');
+        const result=this.store.snapshot().latestAttempt;
+        if (result?.status!=='complete') throw new SessionError(`${result?.error || 'Não foi possível percorrer a fila.'} A última atualização válida foi preservada.`);
       }
       if (signal.aborted) throw new SessionError('Atualização cancelada.');
       if (protocol || pendingOnly) {
         const after = this.store.snapshot();
-        const unread = after.items.filter(item => item.detailStatus !== 'read').length;
-        if (after.run) this.store.warnDetails(after.run.id, unread ? `${unread} detalhe(s) permanecem com falha ou pendentes. A listagem completa foi preservada.` : null);
+        const unread = after.items.filter(item => !['read','linked'].includes(item.detailStatus)).length;
+        if (after.run) this.store.warnDetails(after.run.id, unread ? `${unread} processo(s) com detalhes pendentes, falha de leitura ou vínculo em avaliação. A listagem completa foi preservada.` : null);
       }
       this.state = { ...this.state, phase: 'finalizing' , message: 'Finalizando a atualização do painel…' };
       await session.close();session = undefined;
@@ -91,7 +84,7 @@ export class CollectionController {
       const finished = current.total === 0 || current.processed === current.total;
       this.state = { ...this.state, phase: 'complete', progress: { ...current, percent: finished ? 100 : current.percent }, message: warning ? 'Atualização concluída com pendências nos detalhes. Consulte os avisos e os processos com falha.' : 'Dados atualizados com sucesso.', completedAt: new Date().toISOString() };
     } catch (error) {
-      this.state = { ...this.state, phase: signal.aborted ? 'cancelled' : 'failed', message: signal.aborted ? 'Atualização cancelada. Os dados válidos foram preservados.' : error instanceof SessionError ? error.message : 'Não foi possível atualizar os dados. Tente novamente.', completedAt: new Date().toISOString() };
+      this.state = { ...this.state, phase: signal.aborted ? 'cancelled' : 'failed', message: signal.aborted ? 'Atualização cancelada. Os dados válidos foram preservados.' : error instanceof SessionError || error instanceof ReadFailure ? error.message : 'Não foi possível atualizar os dados. Tente novamente.', completedAt: new Date().toISOString() };
     } finally {
       await session?.close().catch(() => {});
       if (reserved) this.store.finish();

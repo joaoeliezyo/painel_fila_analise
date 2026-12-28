@@ -2,115 +2,137 @@ import { chromium, type Page, type BrowserContext } from '@playwright/test';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import { readFileSync } from 'node:fs';
-import { QUEUE_STATUS, type Detail, type DetailUpdates, type Fields, type Listing, type Section } from '../shared/domain.js';
+import { QUEUE_STATUS, type Detail, type DetailUpdates, type Fields, type Listing, type Section, type ReadStage, type SectionState, type DetailPart } from '../shared/domain.js';
+import { readSection, readPart, verifyCompany, observePage, settlePageAjax, finishPageRequests } from './browser-sections.js';
+import { inSession } from './session-queue.js';
 import { safeUrl, type Source } from './collector.js';
-import { ProtocolMismatchError } from './errors.js';
+import { ProtocolMismatchError, atStage, classifyReadError, ReadFailure } from './errors.js';
 import { configureCollectionPage } from './browser-network.js';
 import { connectionConfig, type ConnectionConfig } from './config.js';
-export interface PairMap { root: string; row: string; label: string; value: string; empty: string; expand?: string; headers?: string; emptyTextPattern?: string }
+export interface PairMap { root: string; row: string; label: string; value: string; empty: string; expand?: string; headers?: string; emptyTextPattern?: string; container?: string; requiredLabels?: string[] }
 export interface Selectors {
   search: { status: string; filed: string; filedKind?: 'radio' | 'select'; submit: string; ready: string; clear: { selector: string; kind: 'select' | 'input'; value?: string }[] };
   list: { rows: string; protocol: string; company: string; filedAt: string; status: string; analyst: string; total: string; page: string; next: string; empty: string; totalPattern?: string };
-  detail: { protocol?: string; process: PairMap; company: PairMap; requirements: PairMap; history: string; movement: string; movementType: string; movementTime: string; assignments: string; assignment: string; assignmentName: string; assignmentTime: string; noAssignments: string; noHistory: string; expandHistory?: string; expandAssignments?: string; movementTimePattern?: string; assignmentNamePattern?: string; assignmentTimePattern?: string; assignmentsEmptyTextPattern?: string; settleAssignmentsAjax?: boolean };
+  detail: { linked?: { root: string; protocols: string; expand: string }; protocol?: string; process: PairMap; company: PairMap; requirements?: PairMap; history: string; movement: string; movementType: string; movementTime: string; assignments: string; assignment: string; assignmentName: string; assignmentTime: string; noAssignments: string; noHistory: string; expandHistory?: string; expandAssignments?: string; movementTimePattern?: string; assignmentNamePattern?: string; assignmentTimePattern?: string; assignmentsEmptyTextPattern?: string; settleAssignmentsAjax?: boolean; movementTypePattern?: string };
 }
-function extract(text: string, pattern?: string) { if (!pattern) return text; const m = new RegExp(pattern).exec(text); if (!m?.[1]) throw new Error('Formato observado não corresponde ao mapa'); return m[1].trim(); }
+function extract(text: string, pattern?: string, stage: ReadStage = 'listing') { if (!pattern) return text; const m = new RegExp(pattern).exec(text); if (!m?.[1]) throw new ReadFailure(stage,'format'); return m[1].trim(); }
 async function value(page: Page, selector: string) { const l = page.locator(selector); if (await l.count() !== 1) throw new Error('Seletor ambíguo ou ausente'); return (await l.evaluate(e => e instanceof HTMLInputElement ? e.value : (e as HTMLElement).innerText)).trim(); }
-async function settleAjax(page: Page) {
-  await page.waitForFunction(() => {
-    const jq = (window as Window & {jQuery?: {active:number}}).jQuery;
-    return jq !== undefined && jq.active === 0;
+async function settleAjax(page:Page){await settlePageAjax(page);}
+async function movement(page:Page,selectors:Selectors):Promise<Detail['lastMovement']>{
+  const d=selectors.detail,root=page.locator(d.history);
+  return atStage('history',async()=>{
+    if(d.expandHistory&&!await root.isVisible())await page.locator(d.expandHistory).click();
+    if(d.settleAssignmentsAjax)await settleAjax(page);
+    await root.waitFor();
+    const result=await root.evaluate((element,d)=>{
+      const dom={visible(node:Element){return getComputedStyle(node).visibility!=='hidden'&&!!node.getBoundingClientRect().height;}};
+      const rows=[...element.querySelectorAll(d.movement)].filter(node=>dom.visible(node));
+      const row=rows.filter(node=>{
+        if(!d.movementTypePattern)return true;
+        const type=(node.querySelector(d.movementType)?.textContent||'').trim();
+        const time=(node.querySelector(d.movementTime)?.textContent||'').trim();
+        return new RegExp(d.movementTypePattern,'i').test(type)||/\d{2}\/\d{2}\/\d{4}/.test(time);
+      }).at(-1);
+      const values=row?[d.movementType,d.movementTime].map(selector=>{
+        const node=row.querySelector(selector) as HTMLElement|null;if(!node)throw new Error('Campos de movimentação ausentes');return node.innerText.trim();
+      }):null;
+      const empty=element.querySelector(d.noHistory);return {values,empty:!!empty&&dom.visible(empty)};
+    },d);
+    if(!result.values){if(!result.empty)throw new ReadFailure('history','incomplete','extract');return null;}
+    return {type:result.values[0],timestamp:extract(result.values[1],d.movementTimePattern,'history')};
   });
 }
-async function section(page: Page, map: PairMap, waitForAjax = false): Promise<Section> {
+async function assignment(page:Page,selectors:Selectors):Promise<Detail['lastAssignment']>{
+ const d=selectors.detail,root=page.locator(d.assignments);
+ return atStage('assignments',async()=>{
+  await root.waitFor({state:'attached'});
+  if(d.expandAssignments&&await root.evaluate(element=>getComputedStyle(element).display==='none'))await page.locator(d.expandAssignments).click();
+  if(d.settleAssignmentsAjax)await settleAjax(page);
+  if(!d.assignmentsEmptyTextPattern)await root.waitFor();
+  else await page.waitForFunction(selector=>{const element=document.querySelector(selector);return element!==null&&getComputedStyle(element).display!=='none';},d.assignments);
+  const result=await root.evaluate((element,d)=>{
+    const dom={visible(node:Element){return getComputedStyle(node).visibility!=='hidden'&&!!node.getBoundingClientRect().height;}};
+    const row=[...element.querySelectorAll(d.assignment)].filter(node=>dom.visible(node)).at(-1);
+    const name=row?.querySelector(d.assignmentName) as HTMLElement|null,time=row?.querySelector(d.assignmentTime) as HTMLElement|null;
+    if(row&&!name)throw new Error('Nome da atribuição ausente');
+    const empty=element.querySelector(d.noAssignments);
+    return {values:row?{name:name!.innerText.trim(),timestamp:time?.innerText.trim()}:null,empty:!!empty&&dom.visible(empty),text:element.textContent||''};
+  },d);
+  if(!result.values){
+    if(!result.empty&&!(d.assignmentsEmptyTextPattern&&d.settleAssignmentsAjax&&new RegExp(d.assignmentsEmptyTextPattern).test(result.text)))throw new ReadFailure('assignments','incomplete','extract');
+    return null;
+  }
+  return {name:extract(result.values.name,d.assignmentNamePattern,'assignments'),timestamp:result.values.timestamp!==undefined?extract(result.values.timestamp,d.assignmentTimePattern,'assignments'):undefined};
+ });
+}
+async function readLinkedProtocols(page: Page, selectors: Selectors): Promise<string[] | undefined> {
+  const map = selectors.detail.linked;
+  if (!map) return undefined;
+  const heading = page.locator(map.expand);
   const root = page.locator(map.root);
-  if (map.expand && !await root.isVisible() && await page.locator(map.expand).getAttribute('aria-expanded') !== 'true') await page.locator(map.expand).click();
+  if (selectors.detail.settleAssignmentsAjax) await settleAjax(page);
+  // SIGFÁCIL keeps the entire optional section hidden when there are no links.
+  // Decide only after the initial AJAX has finished.
+  if (!await heading.count() && !await root.count()) return [];
+  if (await heading.count() !== 1) throw new Error('Seção de vinculados ambígua ou ausente');
+  if (!await heading.isVisible() && !await root.isVisible()) return [];
+  if (!await root.isVisible()) await heading.click();
   await root.waitFor({ state: 'visible' });
-  if (waitForAjax) await settleAjax(page);
-  const result = await root.evaluate((element,map) => {
-    const dom = { text(node: Element) { return (node as HTMLElement).innerText.trim(); } };
-    const headers = map.headers ? [...element.querySelectorAll(map.headers)].map(e => e.textContent || '') : null;
-    const fields = [...element.querySelectorAll(map.row)].map(row => {
-      const labels = headers || [...row.querySelectorAll(map.label)].map(e => e.textContent || '');
-      const values = [...row.querySelectorAll(map.value)].map(node => dom.text(node));
-      if (!labels.length || labels.length !== values.length || labels.some(label => !label.trim())) throw new Error('Rótulos ausentes ou ambíguos');
-      return Object.fromEntries(labels.map((label,index) => [label.trim().replace(/:$/, '').trim(),values[index]]));
-    });
-    const empty = element.querySelector(map.empty) as HTMLElement | null;
-    const visible = empty && getComputedStyle(empty).visibility !== 'hidden' && !!(empty.getBoundingClientRect().width && empty.getBoundingClientRect().height);
-    return { fields, emptyText: visible ? dom.text(empty!) : null };
-  },map);
-  if (!result.fields.length && (result.emptyText === null || map.emptyTextPattern && !new RegExp(map.emptyTextPattern).test(result.emptyText))) throw new Error('Seção sem confirmação de vazio');
-  return { state: result.fields.length ? 'read' : 'empty', fields: result.fields };
+  if (selectors.detail.settleAssignmentsAjax) await settleAjax(page);
+  // Protocols are the observed ids of the linked-process headings, not document text.
+  const protocols = await root.locator(map.protocols).evaluateAll(nodes => nodes.map(node => node.id.trim()));
+  if (protocols.some(protocol => !protocol) || new Set(protocols).size !== protocols.length) throw new Error('Protocolos vinculados ausentes ou ambíguos');
+  return protocols;
 }
-async function readHistorySections(page: Page, selectors: Selectors): Promise<Pick<DetailUpdates, 'lastMovement' | 'lastAssignment'>> {
-  const d = selectors.detail;
-  const history = page.locator(d.history);
-  if (d.expandHistory && !await history.isVisible()) await page.locator(d.expandHistory).click();
-  await history.waitFor();
-  const assignments = page.locator(d.assignments);
-  await assignments.waitFor({state:'attached'});
-  if (d.expandAssignments && await assignments.evaluate(e => getComputedStyle(e).display === 'none')) await page.locator(d.expandAssignments).click();
-  if (d.settleAssignmentsAjax) await settleAjax(page);
-  if (!d.assignmentsEmptyTextPattern) await assignments.waitFor();
-  else await page.waitForFunction(selector => {
-    const e = document.querySelector(selector);
-    return e !== null && getComputedStyle(e).display !== 'none';
-  },d.assignments);
-  const [movement,assignment] = await Promise.all([
-    history.evaluate((element,d) => {
-      const dom = { visible(node: Element) { return getComputedStyle(node).visibility !== 'hidden' && !!(node.getBoundingClientRect().width && node.getBoundingClientRect().height); } };
-      const row = [...element.querySelectorAll(d.movement)].filter(node => dom.visible(node)).at(-1);
-      const values = row ? [d.movementType,d.movementTime].map(selector => {
-        const node = row.querySelector(selector) as HTMLElement | null;
-        if (!node) throw new Error('Campos de movimentação ausentes');
-        return node.innerText.trim();
-      }) : null;
-      const empty = element.querySelector(d.noHistory);
-      return { values: values ? { type:values[0],timestamp:values[1] } : null, empty:!!empty && dom.visible(empty) };
-    },d),
-    assignments.evaluate((element,d) => {
-      const dom = { visible(node: Element) { return getComputedStyle(node).visibility !== 'hidden' && !!(node.getBoundingClientRect().width && node.getBoundingClientRect().height); } };
-      const row = [...element.querySelectorAll(d.assignment)].filter(node => dom.visible(node)).at(-1);
-      const name = row?.querySelector(d.assignmentName) as HTMLElement | null;
-      const time = row?.querySelector(d.assignmentTime) as HTMLElement | null;
-      if (row && !name) throw new Error('Nome da atribuição ausente');
-      const empty = element.querySelector(d.noAssignments);
-      return { values:row ? {name:name!.innerText.trim(),timestamp:time?.innerText.trim()} : null, empty:!!empty && dom.visible(empty), text:element.textContent || '' };
-    },d),
-  ]);
-  const lastMovement = movement.values ? { type:movement.values.type,timestamp:extract(movement.values.timestamp,d.movementTimePattern) } : null;
-  if (!lastMovement && !movement.empty) throw new Error('Histórico não confirmado');
-  const lastAssignment = assignment.values ? { name:extract(assignment.values.name,d.assignmentNamePattern),timestamp:assignment.values.timestamp !== undefined ? extract(assignment.values.timestamp,d.assignmentTimePattern) : undefined } : null;
-  const confirmedEmptyAssignments = d.assignmentsEmptyTextPattern && d.settleAssignmentsAjax && new RegExp(d.assignmentsEmptyTextPattern).test(assignment.text);
-  if (!lastAssignment && !confirmedEmptyAssignments && !assignment.empty) throw new Error('Atribuições não confirmadas');
-  return { lastMovement, lastAssignment };
+async function checkedLinkedProtocols(page: Page, selectors: Selectors, protocol: string | null, expected?: string) {
+  if (expected && protocol !== expected) {
+    let linkedProtocols: string[] | undefined;
+    try { linkedProtocols = await atStage('linked',()=>readLinkedProtocols(page, selectors)); }
+    catch(error) { if(classifyReadError(error,'linked').fatal)throw error; }
+    throw new ProtocolMismatchError(expected,protocol,linkedProtocols);
+  }
+  return atStage('linked',()=>readLinkedProtocols(page, selectors));
 }
-export async function readUpdates(page: Page, selectors: Selectors, expectedProtocol?: string): Promise<DetailUpdates> {
-  const d = selectors.detail;
-  // Read only the identity field before associating the dynamic data with the cached process.
-  const field = d.protocol ? page.locator(d.protocol) : page.locator(d.process.root).locator(d.process.row)
-    .filter({ has: page.locator(d.process.label).filter({ hasText: /^\s*Protocolo REDESIM:?\s*$/i }) }).locator(d.process.value);
-  await field.waitFor({ state: 'visible' });
-  if (await field.count() !== 1) throw new Error('Protocolo REDESIM ausente ou ambíguo');
-  const protocol = (await field.innerText()).trim();
-  if (!protocol) throw new Error('Protocolo REDESIM ausente ou ambíguo');
-  if (expectedProtocol && protocol !== expectedProtocol) throw new ProtocolMismatchError(expectedProtocol,protocol);
-  const requirements = await section(page,d.requirements,d.settleAssignmentsAjax);
-  return { protocol, requirements, ...await readHistorySections(page, selectors) };
+async function identity(page:Page,selectors:Selectors){
+ const d=selectors.detail;
+ return atStage('identity',async()=>{
+  const field=d.protocol?page.locator(d.protocol):page.locator(d.process.root).locator(d.process.row).filter({has:page.locator(d.process.label).filter({hasText:/^\s*Protocolo REDESIM:?\s*$/i})}).locator(d.process.value);
+  await field.waitFor({state:'visible'});if(await field.count()!==1)throw new ReadFailure('identity','incomplete','extract');
+  const protocol=(await field.innerText()).trim();if(!protocol)throw new ReadFailure('identity','incomplete','extract');return protocol;
+ });
 }
-export async function readDetail(page: Page, selectors: Selectors, expectedProtocol?: string): Promise<Detail> {
-  const d = selectors.detail;
-  const process = Object.assign({}, ...(await section(page,d.process)).fields) as Fields;
-  if (expectedProtocol && process['Protocolo REDESIM'] !== expectedProtocol) throw new ProtocolMismatchError(expectedProtocol,process['Protocolo REDESIM'] || null);
-  const company = await section(page,d.company);
-  const requirements = await section(page,d.requirements,d.settleAssignmentsAjax);
-  return { protocol: process['Protocolo REDESIM'], process, company, requirements, ...await readHistorySections(page, selectors) };
+async function mutableParts(page:Page,selectors:Selectors,states:Partial<Record<DetailPart,SectionState>>){
+ // Exigência is no longer opened or extracted. Keep a neutral value for stored schema compatibility.
+ const lastMovement=await readPart('history',()=>movement(page,selectors),states);
+ const lastAssignment=await readPart('assignments',()=>assignment(page,selectors),states);
+ return {requirements:{state:'unavailable' as const,fields:[]},lastMovement:lastMovement??null,lastAssignment:lastAssignment??null};
+}
+export async function readUpdates(page:Page,selectors:Selectors,expectedProtocol?:string):Promise<DetailUpdates>{
+ const protocol=await identity(page,selectors),sectionStates:Partial<Record<DetailPart,SectionState>>={};
+ if(expectedProtocol&&protocol!==expectedProtocol)await checkedLinkedProtocols(page,selectors,protocol,expectedProtocol);
+ const linkedProtocols=await readPart('linked',()=>checkedLinkedProtocols(page,selectors,protocol,expectedProtocol),sectionStates);
+ return {protocol,...(linkedProtocols!==undefined?{linkedProtocols}:{}),...await mutableParts(page,selectors,sectionStates),sectionStates};
+}
+export async function readDetail(page:Page,selectors:Selectors,expectedProtocol?:string,expectedCompany?:string):Promise<Detail>{
+ const process=Object.assign({},...(await readSection(page,selectors.detail.process,'process',!!selectors.detail.settleAssignmentsAjax)).fields) as Fields;
+ const protocol=process['Protocolo REDESIM'];
+ if(expectedProtocol&&protocol!==expectedProtocol)await checkedLinkedProtocols(page,selectors,protocol||null,expectedProtocol);
+ if(!protocol)throw new ReadFailure('identity','incomplete','verify');
+ const sectionStates:Partial<Record<DetailPart,SectionState>>={process:{state:'read'}};
+ const linkedProtocols=await readPart('linked',()=>checkedLinkedProtocols(page,selectors,protocol,expectedProtocol),sectionStates);
+ let fixedVerified=false;
+ const company=await readPart('company',async()=>{
+  const section=await readSection(page,selectors.detail.company,'company',!!selectors.detail.settleAssignmentsAjax);
+  fixedVerified=verifyCompany(process,section,expectedCompany);return section;
+ },sectionStates);
+ return {protocol,process,company:company??{state:'unavailable',fields:[]},...(linkedProtocols!==undefined?{linkedProtocols}:{}),...await mutableParts(page,selectors,sectionStates),sectionStates,fixedVerified};
 }
 export async function browserSource(context: BrowserContext, list: Page, config: ConnectionConfig, selectors: Selectors): Promise<Source> {
   if (config.profile === 'demo') throw new Error('A coleta autenticada não usa o modo de demonstração');
-  // The listing stays isolated from login and details; retries reuse this tab/session.
+  // Finish authentication/listing requests before starting the session queue.
+  await inSession(context,()=>finishPageRequests(list));
   list = await context.newPage();
-  const listNetwork = await configureCollectionPage(context,list,config.listingUrl);
+  const listNetwork = await configureCollectionPage(context,list,config.listingUrl,config.loginUrl);
   const waitForResults = async () => {
     await list.locator(selectors.search.ready).waitFor();
     // On SIGFÁCIL, rows, page number and total may update at different moments.
@@ -134,23 +156,26 @@ export async function browserSource(context: BrowserContext, list: Page, config:
     await list.locator(selectors.search.submit).click();
     await waitForResults();
   };
-  await search();
-  const detailPages = await Promise.all([context.newPage(),context.newPage()]);
-  const detailNetworks = await Promise.all(detailPages.map(page => configureCollectionPage(context,page,config.listingUrl)));
-  const available = [...detailPages];
-  const waiters: ((page: Page) => void)[] = [];
+  await inSession(context,search);
+  const detailPages = [await context.newPage()];
+  observePage(detailPages[0]);
+  detailPages[0].setDefaultTimeout(30000);
+  const detailNetworks = [await configureCollectionPage(context,detailPages[0],config.listingUrl,config.loginUrl)];
   async function withDetailPage<T>(read: (page: Page) => Promise<T>): Promise<T> {
-    const page = available.pop() ?? await new Promise<Page>(resolve => waiters.push(resolve));
-    try { return await read(page); }
-    finally { const waiter = waiters.shift(); if (waiter) waiter(page); else available.push(page); }
+    return inSession(context,async()=>{try{return await read(detailPages[0]);}finally{await finishPageRequests(detailPages[0]);}});
   }
   const openDetail = async (page: Page, row: Listing) => {
-    await page.goto(safeUrl(row.url,config.listingUrl),{waitUntil:'domcontentloaded'});
-    if (new URL(page.url()).origin !== config.origin) throw new Error('Sessão expirada');
+    const network=detailNetworks[detailPages.indexOf(page)];
+    const previousRedirects=network.sessionRedirects;
+    let response;
+    try { response=await page.goto(safeUrl(row.url,config.listingUrl),{waitUntil:'domcontentloaded'}); }
+    catch(error){if(network.sessionRedirects>previousRedirects)throw new ReadFailure('navigation','session');throw error;}
+    if (response?.status()===401 || response?.status()===403 || new URL(page.url()).origin !== config.origin || await page.locator('input[type=password]').isVisible()) throw new ReadFailure('navigation','session');
   };
-    const source: Source = { mode:config.profile, listingUrl:config.listingUrl, detailConcurrency:2,
+    const source: Source = { mode:config.profile, listingUrl:config.listingUrl, detailConcurrency:1, requiresVerifiedCache:true,
       diagnostics:() => Object.fromEntries(Object.keys(listNetwork).map(key => [key,[listNetwork,...detailNetworks].reduce((sum,stats) => sum + stats[key as keyof typeof stats],0)])),
-      reset:search, async page(number) {
+      reset:()=>inSession(context,search), async page(number) {
+      return inSession(context,async()=>{
       if (new URL(list.url()).origin !== config.origin) throw new Error('Sessão expirada');
       const s = selectors.list;
       if (number > 1) {
@@ -192,14 +217,15 @@ export async function browserSource(context: BrowserContext, list: Page, config:
       const next = list.locator(s.next);
       const hasNext = await next.isVisible() && await next.isEnabled() && await next.getAttribute('aria-disabled') !== 'true';
       return { number:current, total, rows, hasNext, confirmedEmpty:await list.locator(s.empty).isVisible() };
+      });
     }, async detail(row) {
       return withDetailPage(async page => {
-        await openDetail(page,row);
-        return readDetail(page,selectors,row.protocol);
+        await atStage('navigation',()=>openDetail(page,row));
+        return readDetail(page,selectors,row.protocol,row.company);
       });
     }, async updates(row) {
       return withDetailPage(async page => {
-        await openDetail(page,row);
+        await atStage('navigation',()=>openDetail(page,row));
         return readUpdates(page,selectors,row.protocol);
       });
     } };

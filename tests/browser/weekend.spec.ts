@@ -22,7 +22,7 @@ test('final de semana: lista separada, indicadores, filtros, detalhes e passagem
  await expect(weekend).toContainText(items[1].protocol);
  await expect(weekend.locator('.wait')).toHaveText('0h 0min');
  const kpis=page.getByRole('region',{name:'Indicadores da fila'});
- await expect(kpis.locator('.kpi').first().locator('strong')).toHaveText('2');
+ await expect(kpis.locator('.kpi').first().locator('strong')).toHaveText('3');
  await expect(kpis.locator('.kpi').filter({hasText:'Mediana da espera'}).locator('strong')).toHaveText('22h 30min');
  await expect(page.locator('.stacked-bars')).not.toContainText('Analista exclusivo do fim de semana');
  await expect(page.locator('.top-waits')).not.toContainText(items[1].protocol);
@@ -36,7 +36,8 @@ test('final de semana: lista separada, indicadores, filtros, detalhes e passagem
  await main.getByLabel('Buscar protocolo ou empresa').fill('');
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await page.clock.setSystemTime(new Date('2026-12-07T11:00:00Z'));await page.clock.runFor(1000);
+ snapshot.serverNow='2026-12-07T11:00:00Z';
+ await page.clock.runFor(5100);
  await expect(weekend.locator('tbody tr')).toHaveCount(0);
  await expect(main.locator('tbody tr')).toHaveCount(3);
  await expect(kpis.locator('.kpi').first().locator('strong')).toHaveText('3');

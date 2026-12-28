@@ -133,3 +133,20 @@ td .diagnostic {
   color: var(--muted);
   margin: 0;
 }
+
+.queue-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.queue-pagination > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

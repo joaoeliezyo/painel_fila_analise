@@ -54,7 +54,7 @@ test('processos novos recebem leitura completa enquanto conhecidos atualizam ape
 test('processo que retorna à fila reaproveita a última leitura completa do histórico do banco',async()=>{
  const store=new Store(':memory:');
  try {
-  const f=await fixture(store);f.setRows([]);await collect(store,f.source,NEXT);
+  const f=await fixture(store);f.setRows([]);await collect(store,f.source,NEXT);await collect(store,f.source,NEXT);
   f.setRows(f.rows.slice(0,1));await collect(store,f.source,NEXT);
   assert.deepEqual(f.counts(),{full:1,history:1});assert.equal(store.snapshot().items[0].detailStatus,'read');
   assert.equal(store.snapshot().items[0].detailReadAt,FIRST.toISOString());
@@ -82,10 +82,10 @@ test('falha ao atualizar histórico mantém valores anteriores e permite retry s
 test('protocolo divergente na atualização de histórico não é associado aos dados salvos',async()=>{
  const store=new Store(':memory:');
  try {
-  const f=await fixture(store);const previous=store.snapshot().items[0].detail;
+  const f=await fixture(store);
   f.source.updates=async()=>({protocol:'OUTRO',requirements:{state:'empty',fields:[]},lastMovement:null,lastAssignment:null});
   await collect(store,f.source,NEXT);
-  assert.equal(store.snapshot().items[0].detailStatus,'failed');assert.deepEqual(store.snapshot().items[0].detail,previous);
+  assert.equal(store.snapshot().items[0].detailStatus,'review');assert.equal(store.snapshot().items[0].detail,null);assert.equal(store.snapshot().items[0].identityReview?.actualProtocol,'OUTRO');
   assert.match(store.snapshot().items[0].detailError!,/REDESIM/);
  }finally{store.close();}
 });
@@ -114,7 +114,7 @@ test('retorno com falha no histórico ainda preserva dados da leitura completa a
  const store=new Store(':memory:');
  try {
   const f=await fixture(store);const previous=store.snapshot().items[0];
-  f.setRows([]);await collect(store,f.source,NEXT);
+  f.setRows([]);await collect(store,f.source,NEXT);await collect(store,f.source,NEXT);
   f.setRows(f.rows.slice(0,1));f.source.updates=async()=>{throw new Error('Falha sintética');};
   await collect(store,f.source,NEXT);
   const item=store.snapshot().items[0];

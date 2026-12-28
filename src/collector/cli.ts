@@ -35,7 +35,7 @@ if (mode === 'real' && arg !== undefined && !['--retry', '--verify'].includes(ar
             const details = await retryAndReconcile(context,config,process.env.SIGFACIL_SELECTORS);
             const listing = await reconcileListing(list,config);
             console.log(JSON.stringify({details,listing},null,2));
-            if (details.read !== details.total || !listing.matches) process.exitCode=1;
+            if (details.read + details.linked !== details.total || !listing.matches) process.exitCode=1;
           }
         }
       }

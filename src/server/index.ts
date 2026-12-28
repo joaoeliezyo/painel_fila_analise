@@ -32,7 +32,7 @@ app.post('/api/collection', (_req,res) => {
   catch { res.status(409).json({ error: 'Já existe uma atualização em andamento.' }); }
 });
 app.post('/api/collection/details', (_req,res) => {
-  if (config.profile !== 'real' || !store.snapshot().items.some(item => item.detailStatus === 'pending')) { res.status(409).json({ error: 'Não há detalhes pendentes para ler.' }); return; }
+  if (config.profile !== 'real' || !store.snapshot().items.some(item => ['pending','partial','failed'].includes(item.detailStatus))) { res.status(409).json({ error: 'Não há detalhes pendentes para ler.' }); return; }
   try { updates.start(undefined, true); res.status(202).json(updates.state); }
   catch { res.status(409).json({ error: 'Já existe uma atualização em andamento.' }); }
 });

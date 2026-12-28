@@ -1,21 +1,39 @@
 export const QUEUE_STATUS = 'Aguardando Análise Singular';
 export const UNASSIGNED = 'Sem analista atribuído';
 export type Fields = Record<string, string>;
-export type Section = { state: 'read' | 'empty'; fields: Fields[] };
+export type Section = { state: 'read' | 'empty' | 'unavailable'; fields: Fields[] };
 export interface Listing {
   protocol: string; url: string; company: string; filedAt: string; status: string; analyst: string;
 }
+export type DetailPart = 'process' | 'company' | 'requirements' | 'history' | 'assignments' | 'linked';
+export type ReadOperation = 'open' | 'wait' | 'extract' | 'verify';
+export const READ_OPERATIONS:Record<ReadOperation,string>={open:'Abertura da seção',wait:'Carregamento',extract:'Extração dos campos',verify:'Conferência de identidade'};
+export interface SectionFailure { kind: FailureKind; message: string; operation?: ReadOperation; httpStatus?: number }
+export interface SectionState { state: 'read' | 'empty' | 'failed'; readAt?: string | null; reused?: boolean; error?: SectionFailure }
 export interface Detail {
   protocol: string; process: Fields; company: Section; requirements: Section;
   lastMovement: { type: string; timestamp: string; instant?: string | null; timezone?: string } | null;
   lastAssignment: { name: string; timestamp?: string } | null;
+  linkedProtocols?: string[];
+  sectionStates?: Partial<Record<DetailPart,SectionState>>; fixedVerified?: boolean;
 }
-export type DetailUpdates = Pick<Detail, 'protocol' | 'requirements' | 'lastMovement' | 'lastAssignment'>;
+export function partialDetail(detail: Detail) { return detail.company.state === 'unavailable' || Object.values(detail.sectionStates||{}).some(section=>section?.state==='failed'); }
+export type DetailUpdates = Pick<Detail, 'protocol' | 'requirements' | 'lastMovement' | 'lastAssignment' | 'linkedProtocols' | 'sectionStates'>;
+export interface IdentityReview { actualProtocol: string | null; linkedProtocols: string[] }
 export interface QueueItem extends Listing {
-  detail: Detail | null; detailStatus: 'read' | 'failed' | 'pending'; detailError: string | null;
+  detail: Detail | null; detailStatus: 'read' | 'failed' | 'pending' | 'partial' | 'linked' | 'review'; detailError: string | null;
+  identityReview?: IdentityReview | null; analysisPrincipalProtocol?: string | null; linkedQueueProtocols?: string[];
+  notObservedCount?: number; lastObservedAt?: string | null;
   detailReadAt: string | null; historyReadAt?: string | null; reused: boolean;
 }
-export type CollectedDetail = { detail: Detail; readAt: string; historyReadAt?: string } | { error: string; identityMismatch?: boolean };
+export type CollectedDetail = { detail: Detail; readAt: string | null; historyReadAt?: string | null } | { error: string; identityMismatch?: boolean; identityReview?: IdentityReview };
+export type ReadStage = 'listing' | 'navigation' | 'identity' | 'linked' | 'process' | 'company' | 'requirements' | 'history' | 'assignments' | 'detail' | 'publication';
+export type FailureKind = 'timeout' | 'session' | 'access' | 'network' | 'incomplete' | 'format' | 'identity' | 'pagination' | 'read';
+export interface CollectionIssue {
+  id?: number; runId: number; protocol: string | null; stage: ReadStage; kind: FailureKind;
+  message: string; operation?: ReadOperation; httpStatus?: number; attempt: number; at: string; resolved: boolean;
+}
+export const READ_STAGES: Record<ReadStage,string> = { listing:'Listagem', navigation:'Acesso à página', identity:'Identificação', linked:'Processos Vinculados', process:'Dados do Processo', company:'Dados da Empresa', requirements:'Exigência', history:'Histórico de Andamento', assignments:'Atribuições', detail:'Detalhe', publication:'Publicação' };
 export interface Run {
   id: number; startedAt: string; completedAt: string | null; status: 'running' | 'complete' | 'incomplete';
   total: number | null; pages: number; error: string | null; detailWarning?: string | null; mode: 'demo' | 'real';
@@ -27,6 +45,7 @@ export interface ExtractionProgress {
   listed: number;
   processed: number;
   failed: number;
+  retries?: number;
   total: number | null;
   pages: number;
 }
@@ -39,7 +58,7 @@ export interface UpdateState {
   completedAt: string | null;
   progress?: ExtractionProgress;
 }
-export interface Snapshot { sourceMode?: 'demo' | 'real'; update?: UpdateState; collecting: boolean; run: Run | null; latestAttempt: Run | null; items: QueueItem[]; history: (Run & { events: QueueEvent[]; mainTotal?: number; mainEvents?: QueueEvent[] })[]; timezone: string; waitLimitHours: number | null; serverNow: string }
+export interface Snapshot { diagnostics?: CollectionIssue[]; sourceMode?: 'demo' | 'real'; update?: UpdateState; collecting: boolean; run: Run | null; latestAttempt: Run | null; items: QueueItem[]; history: (Run & { events: QueueEvent[]; mainTotal?: number; mainEvents?: QueueEvent[] })[]; timezone: string; waitLimitHours: number | null; serverNow: string }
 
 // Resolve wall-clock timestamps in the configured IANA zone, rejecting rollover dates.
 export function parseTimestamp(value: string, timezone = 'America/Fortaleza'): string | null {
@@ -89,10 +108,36 @@ export function isWeekendProcess(item: QueueItem, now: number, timezone = 'Ameri
   const instant = movementInstant(item, now, timezone);
   return instant !== null && waitStart(instant, item.detail?.lastMovement?.timezone || timezone) > now;
 }
+// Resolve against the confirmed queue, independently of detail completion order.
+// A linked row keeps its identity; it never receives the principal's detail/cache.
+export function resolveQueueLinks(items: QueueItem[]): QueueItem[] {
+  const byProtocol = new Map(items.map(item => [item.protocol, item]));
+  const principals = new Map<string, string>();
+  for (const item of items) {
+    const review = item.identityReview;
+    if (!review?.actualProtocol || review.actualProtocol === item.protocol) continue;
+    const principal = byProtocol.get(review.actualProtocol);
+    if (!principal || principal.identityReview || !['read','partial'].includes(principal.detailStatus) ||
+        principal.detail?.protocol !== principal.protocol || principal.detail.process['Protocolo REDESIM'] !== principal.protocol) continue;
+    // Both readings identify the same principal; either section can confirm the link.
+    if (review.linkedProtocols.includes(item.protocol) || principal.detail.linkedProtocols?.includes(item.protocol)) {
+      principals.set(item.protocol, principal.protocol);
+    }
+  }
+  return items.map(item => ({ ...item,
+    ...(item.identityReview ? { detailStatus: principals.has(item.protocol) ? 'linked' as const : 'review' as const } : {}),
+    analysisPrincipalProtocol: principals.get(item.protocol) || null,
+    linkedQueueProtocols: [...principals].filter(([, principal]) => principal === item.protocol).map(([protocol]) => protocol),
+  }));
+}
 export function splitQueue(items: QueueItem[], now: number, timezone: string) {
-  const mainItems: QueueItem[] = [], weekendItems: QueueItem[] = [];
-  for (const item of items) (isWeekendProcess(item, now, timezone) ? weekendItems : mainItems).push(item);
-  return { mainItems, weekendItems };
+  const mainItems: QueueItem[] = [], weekendItems: QueueItem[] = [], linkedItems: QueueItem[] = [], reviewItems: QueueItem[] = [];
+  for (const item of items) {
+    if (item.detailStatus === 'linked') linkedItems.push(item);
+    else if (item.detailStatus === 'review') reviewItems.push(item);
+    else (isWeekendProcess(item, now, timezone) ? weekendItems : mainItems).push(item);
+  }
+  return { mainItems, weekendItems, linkedItems, reviewItems };
 }
 export function waitBand(hours: number | null) { return hours === null ? 'Indisponível' : hours < 12 ? 'Até 12h' : hours < 24 ? '12 a 24h' : hours < 48 ? '24 a 48h' : hours < 72 ? '48 a 72h' : '72h ou mais'; }
 export const BANDS = ['Até 12h', '12 a 24h', '24 a 48h', '48 a 72h', '72h ou mais', 'Indisponível'];

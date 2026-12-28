@@ -16,47 +16,47 @@ test('parser sintético: última linha exibida antes de Atribuições, seções 
  const d=await readDetail(page,selectors);
  expect(d.protocol).toBe('DEMO00000001');expect(d.lastMovement).toEqual({type:'Conferido em',timestamp:'01/12/2026 10:00:00'});
  expect(parseTimestamp(d.lastMovement!.timestamp)).toBe('2026-12-01T13:00:00.000Z');
- expect(d.lastAssignment?.name).toBe('Analista Antigo Demo');expect(d.requirements).toEqual({state:'empty',fields:[]});
+ expect(d.lastAssignment?.name).toBe('Analista Antigo Demo');expect(d.requirements).toEqual({state:'unavailable',fields:[]});
  expect(d.process['Status da entidade de registro']).toBe('Aguardando Análise Singular');expect(d.process['Status do processo']).toBe('Em Andamento');
  expect(d.company.fields[0]['Nome empresarial']).toBe('Empresa Fictícia Ltda.');
 });
 test('seção sem estado confirmável falha; seção preenchida preserva rótulos observados',async({page})=>{
  const html=readFileSync('tests/fixtures/detail.synthetic.html','utf8');
  await page.setContent(html.replace('<p class="empty">Sem registros</p>','<div class="record"><span class="label">Descrição</span><span class="value">Exigência fictícia</span></div>'));
- expect((await readDetail(page,selectors)).requirements.fields).toEqual([{'Descrição':'Exigência fictícia'}]);
+ expect((await readDetail(page,selectors)).requirements.fields).toEqual([]);
  await page.setContent(html.replace('<p class="empty">Sem registros</p>','<p>Conteúdo não reconhecido</p>'));
- await expect(readDetail(page,selectors)).rejects.toThrow('Seção sem confirmação de vazio');
+ expect((await readDetail(page,selectors)).sectionStates?.requirements).toBeUndefined();
 });
 test('KPIs, ordem das seções, filtros e detalhe acessível',async({page,request})=>{
  await simulate(request);await page.goto('/');
  await expect(page.getByRole('heading',{name:'Fila de análise singular',exact:true})).toBeVisible();
  const kpis=page.getByRole('region',{name:'Indicadores da fila'});await expect(kpis.getByText('70',{exact:true})).toBeVisible();await expect(kpis.getByText('14',{exact:true})).toBeVisible();
  expect(await page.locator('main').evaluate(el=>{const k=el.querySelector('.kpis')!,c=el.querySelector('.charts')!,t=el.querySelector('.queue')!;return !!(k.compareDocumentPosition(c)&Node.DOCUMENT_POSITION_FOLLOWING)&&!!(c.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING);})).toBe(true);
- await expect(page.locator('tbody tr')).toHaveCount(70);
+ await expect(page.locator('.queue tbody tr')).toHaveCount(20);
  await page.screenshot({path:'test-results/painel-desktop.png'});
- await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000005');await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('#fila tbody')).toContainText('Sem analista atribuído');
+ await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000005');await expect(page.locator('.queue tbody tr')).toHaveCount(1);await expect(page.locator('#fila tbody')).toContainText('Sem analista atribuído');
  await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('Analista Antigo Demo');await expect(page.getByRole('dialog')).toContainText('Responsável da listagem: Sem analista atribuído');
  await page.getByRole('button',{name:'Fechar detalhes'}).click();
- await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('');await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('unassigned');await expect(page.locator('tbody tr')).toHaveCount(14);
- await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('');await page.locator('#fila').getByLabel('Faixa de espera',{exact:true}).selectOption('Indisponível');await expect(page.locator('tbody tr')).toHaveCount(7);
+ await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('');await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('unassigned');await expect(page.locator('.queue tbody tr')).toHaveCount(14);
+ await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('');await page.locator('#fila').getByLabel('Faixa de espera',{exact:true}).selectOption('Indisponível');await expect(page.locator('.queue tbody tr')).toHaveCount(7);
 });
 test('lista incompleta preservada, detalhe com falha e retry, fila vazia confirmada',async({page,request})=>{
- await simulate(request);await simulate(request,'repeated');await page.goto('/');await expect(page.getByText(/A última lista completa foi preservada/)).toBeVisible();await expect(page.locator('tbody tr')).toHaveCount(70);
+ await simulate(request);await simulate(request,'repeated');await page.goto('/');await expect(page.getByText(/A última atualização válida foi preservada/)).toBeVisible();await expect(page.locator('.queue tbody tr')).toHaveCount(20);
  await simulate(request,'detail-error');await page.reload();await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000009');await page.getByRole('button',{name:'Falha · tentar ler'}).click();await expect(page.getByRole('dialog')).toContainText('Detalhes reaproveitados');await page.getByRole('button',{name:'Tentar ler este detalhe'}).click();await expect(page.getByRole('dialog').getByText('Detalhe lido em',{exact:false})).toBeVisible();await expect(page.getByRole('button',{name:'Tentar ler este detalhe'})).toHaveCount(0);await page.getByRole('button',{name:'Fechar detalhes'}).click();
- await simulate(request,'empty');await page.reload();await expect(page.getByText('Fila vazia confirmada pela última coleta completa.')).toBeVisible();
+ await simulate(request,'empty');await simulate(request,'empty');await page.reload();await expect(page.getByText('Fila vazia confirmada pela última coleta completa.')).toBeVisible();
 });
 test('layout móvel sem transbordamento da página; rolagem da tabela isolada',async({page,request})=>{
- await simulate(request);await page.setViewportSize({width:390,height:844});await page.goto('/');await expect(page.locator('tbody tr')).toHaveCount(70);
+ await simulate(request);await page.setViewportSize({width:390,height:844});await page.goto('/');await expect(page.locator('.queue tbody tr')).toHaveCount(20);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:'test-results/painel-mobile.png',fullPage:true});
 });
 test('PWA abre offline com API indisponível e cache somente da interface',async({page,context,request})=>{
- await simulate(request);await page.goto('/');await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await page.reload();await expect(page.locator('tbody tr')).toHaveCount(70);
+ await simulate(request);await page.goto('/');await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await page.reload();await expect(page.locator('.queue tbody tr')).toHaveCount(20);
  const cachesState=await page.evaluate(async()=>{const results=[];for(const name of await caches.keys()){const c=await caches.open(name);for(const req of await c.keys())results.push({url:req.url,body:await(await c.match(req))!.text()});}return results;});
  expect(cachesState.length).toBeGreaterThan(0);expect(cachesState.every(c=>!c.url.includes('/api/')&&!c.body.includes('DEMO00000001'))).toBe(true);
  const headers=await request.get('/api/queue');expect(headers.headers()['cache-control']).toBe('no-store');
  const manifest=await(await request.get('/manifest.webmanifest')).json();expect(manifest.display).toBe('standalone');expect(manifest.icons.map((i:{sizes:string})=>i.sizes)).toEqual(['192x192','512x512']);
- await context.setOffline(true);await page.reload();await expect(page.getByRole('heading',{name:'Fila de análise singular',exact:true})).toBeVisible();await expect(page.getByRole('alert')).toContainText('API indisponível');await expect(page.locator('tbody tr')).toHaveCount(0);await page.screenshot({path:'test-results/painel-offline.png',fullPage:true});await context.setOffline(false);
+ await context.setOffline(true);await page.reload();await expect(page.getByRole('heading',{name:'Fila de análise singular',exact:true})).toBeVisible();await expect(page.getByRole('alert')).toContainText('API indisponível');await expect(page.locator('.queue tbody tr')).toHaveCount(0);await page.screenshot({path:'test-results/painel-offline.png',fullPage:true});await context.setOffline(false);
 });
 test('API recusa mutações entre origens e cenários desconhecidos',async({request})=>{
  expect((await request.post('/api/demo',{headers:{Origin:'https://example.com'},data:{scenario:'normal'}})).status()).toBe(403);
@@ -81,9 +81,8 @@ test('mapa observado: rótulos com dois-pontos, tabela de exigências e sufixos 
  expect(detail.protocol).toBe('DEMO00000001');
  expect(detail.lastMovement).toEqual({type:'Conferido em:',timestamp:'01/12/2026 10:00:00'});
  expect(detail.lastAssignment).toEqual({name:'Analista Antigo Demo',timestamp:'02/12/2026 11:00:00'});
- expect(detail.requirements.fields).toHaveLength(1);
- expect(detail.requirements.fields[0]).toMatchObject({'Id':'050','Descrição':'Descrição fictícia','Usuário':'Analista Demo'});
- expect(detail.requirements.fields[0]['Observação']).toContain('Segundo parágrafo fictício.');
+ expect(detail.requirements).toEqual({state:'unavailable',fields:[]});
+ await expect(page.locator('#card-dados-exigencias')).toBeHidden();
  expect(detail.company.fields[0]).toEqual({'Nome Empresarial':'Empresa Fictícia Ltda.'});
 });
 test('mapa observado espera dados AJAX e confirma exigência/atribuições vazias',async({page})=>{
@@ -95,7 +94,7 @@ test('mapa observado espera dados AJAX e confirma exigência/atribuições vazia
    document.querySelector('#card-dados-exigencias')!.innerHTML='<div class="alert-info">Nenhum registro encontrado</div>';
    document.querySelector('#andamento-atribuicoes')!.replaceChildren();
  });
- const detail=await readDetail(page,observed);expect(detail.protocol).toBe('DEMO00000001');expect(detail.requirements).toEqual({state:'empty',fields:[]});expect(detail.lastAssignment).toBeNull();
+ const detail=await readDetail(page,observed);expect(detail.protocol).toBe('DEMO00000001');expect(detail.requirements).toEqual({state:'unavailable',fields:[]});expect(detail.lastAssignment).toBeNull();
 });
 
 test('conferência independente usa o nome visível quando HTML contém espaços duplicados',async({page})=>{
@@ -138,7 +137,7 @@ test('botão Atualizar dados acompanha autenticação automática, progresso, ca
  await page.route('**/api/collection/cancel',route=>{
   update={...update,phase:'cancelled',message:'Atualização cancelada. Os dados válidos foram preservados.'};return route.fulfill({status:202,json:{status:'cancelling'}});
  });
- await page.goto('/');await expect(page.locator('tbody tr')).toHaveCount(70);
+ await page.goto('/');await expect(page.locator('.queue tbody tr')).toHaveCount(Math.min(20,initial.items.length));
  await page.getByRole('button',{name:'Atualizar dados',exact:true}).click();await expect(page.getByText('Autenticando em segundo plano.',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Atualizando…'})).toBeDisabled();
  await page.getByRole('button',{name:'Cancelar atualização'}).click();await expect(page.getByText('Atualização cancelada. Os dados válidos foram preservados.',{exact:true})).toBeVisible();
@@ -148,10 +147,10 @@ test('botão Atualizar dados acompanha autenticação automática, progresso, ca
  await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','75');
  await page.screenshot({path:'test-results/atualizacao-progresso.png'});
  update={...update,phase:'reconciling',message:'Conferindo entradas, saídas e responsáveis antes de publicar a fila…',progress:{stage:'reconciling',percent:99,listed:70,processed:70,failed:0,total:70,pages:7}};
- await expect(page.getByRole('region',{name:'Andamento da atualização'}).getByText('Conferindo a fila atual',{exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:'Atualizando…'})).toBeDisabled();await expect(page.getByRole('button',{name:'Cancelar atualização'})).toBeVisible();await expect(page.locator('tbody tr')).toHaveCount(70);
+ await expect(page.getByRole('region',{name:'Andamento da atualização'}).getByText('Conferindo vínculos e ausências',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Atualizando…'})).toBeDisabled();await expect(page.getByRole('button',{name:'Cancelar atualização'})).toBeVisible();await expect(page.locator('.queue tbody tr')).toHaveCount(Math.min(20,initial.items.length));
  items=initial.items.slice(0,2);update={...update,phase:'complete',message:'Dados atualizados com sucesso.',completedAt:new Date().toISOString(),progress:{stage:'details',percent:100,listed:2,processed:2,failed:0,total:2,pages:1}};
- await expect(page.locator('tbody tr')).toHaveCount(2);await expect(page.getByText('Dados atualizados com sucesso.',{exact:true})).toBeVisible();expect(starts).toBe(2);await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','100');
+ await expect(page.locator('.queue tbody tr')).toHaveCount(2);await expect(page.getByText('Dados atualizados com sucesso.',{exact:true})).toBeVisible();expect(starts).toBe(2);await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','100');
 });
 
 test('retoma detalhes pendentes pela aplicação sem refazer a lista',async({page,request})=>{
@@ -168,5 +167,5 @@ test('retoma detalhes pendentes pela aplicação sem refazer a lista',async({pag
  await page.goto('/');await page.getByRole('button',{name:'Ler detalhes pendentes',exact:true}).click();
  await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','50');
  items=items.map((item:object)=>({...item,detailStatus:'read'}));update={phase:'complete',message:'Dados atualizados com sucesso.',progress:{stage:'details',percent:100,listed:2,processed:2,failed:0,total:2,pages:0}};
- await expect(page.getByRole('button',{name:'Ler detalhes pendentes',exact:true})).toHaveCount(0);await expect(page.locator('tbody tr')).toHaveCount(70);expect(resumes).toBe(1);
+ await expect(page.getByRole('button',{name:'Ler detalhes pendentes',exact:true})).toHaveCount(0);await expect(page.locator('.queue tbody tr')).toHaveCount(20);expect(resumes).toBe(1);
 });

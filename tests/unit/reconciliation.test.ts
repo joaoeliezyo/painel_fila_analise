@@ -24,141 +24,40 @@ async function fixture() {
  return {rows,source};
 }
 
-test('conferência reconcilia saídas, entradas e atribuição com mesmo total, sem repetir detalhes',async()=>{
- const store=new Store(':memory:');const f=await fixture();const [a,b,c,d]=f.rows;
- try {
-  await collect(store,f.source([[a,b,c]]).source,NOW);
-  const previous=store.snapshot().run!.id;
-  const assigned={...b,analyst:'Nova Analista'};
-  const current=f.source([[a,b,c],[assigned,c,d]]);
-  const reset=current.source.reset!;
-  current.source.reset=async()=>{
-   assert.equal(store.snapshot().run!.id,previous);assert.equal(store.snapshot().collecting,true);
-   assert.throws(()=>store.acquire());await reset();
-  };
-  const detail=current.source.detail;
-  current.source.detail=async row=>{
-   assert.equal(store.snapshot().run!.id,previous);
-   if(row.protocol===a.protocol){current.calls.push(row.protocol);throw new Error('Saiu durante a coleta');}
-   return detail(row);
-  };
-  const progress:import('../../src/shared/domain.js').ExtractionProgress[]=[];
-  await collect(store,current.source,NOW,undefined,value=>progress.push(value));
-  const snapshot=store.snapshot();
-  assert.notEqual(snapshot.run!.id,previous);assert.equal(snapshot.run!.total,3);
-  assert.deepEqual(new Set(snapshot.items.map(i=>i.protocol)),new Set([b.protocol,c.protocol,d.protocol]));
-  assert.equal(snapshot.items.find(i=>i.protocol===b.protocol)?.analyst,'Nova Analista');
-  assert.equal(snapshot.items.find(i=>i.protocol===b.protocol)?.detailStatus,'read');
-  assert.deepEqual(snapshot.items.find(i=>i.protocol===b.protocol)?.detail?.requirements.fields,[{'Descrição':`Exigência de ${b.protocol}`}]);
-  assert.equal(snapshot.items.find(i=>i.protocol===d.protocol)?.detailStatus,'pending');
-  assert.equal(snapshot.items.find(i=>i.protocol===d.protocol)?.detail,null);
-  assert.deepEqual(current.calls,[a.protocol,b.protocol,c.protocol]);assert.equal(current.resets(),2);
-  assert.match(snapshot.run!.detailWarning!,/1 detalhe.*pendente/);
-  const events=snapshot.history.at(-1)!.events;
-  assert.equal(events.filter(e=>e.kind==='exit'&&e.protocol===a.protocol).length,1);
-  assert.equal(events.filter(e=>e.kind==='entry'&&e.protocol===d.protocol).length,1);
-  assert.equal(events.filter(e=>e.kind==='analyst'&&e.protocol===b.protocol).length,1);
-  assert.equal(snapshot.history[0].total,3);
-  assert.equal(progress.at(-1)?.stage,'reconciling');assert.equal(progress.at(-1)?.failed,0);
-  assert.equal(progress.at(-1)?.processed,2);assert.equal(snapshot.collecting,false);
- }finally{store.close();}
+test('responsável vem da última ocorrência observada do protocolo durante a passagem',async()=>{
+ const store=new Store(':memory:');const f=await fixture();const [a,b,c]=f.rows;
+ const current=f.source([[a,b,c]]);const calls:number[]=[];
+ current.source.page=async number=>{calls.push(number);return {number,total:3,rows:number===1?[a,b]:[{...b,analyst:'Nova Analista'},c],hasNext:number===1};};
+ try{await collect(store,current.source,NOW);assert.equal(store.snapshot().items[1].analyst,'Nova Analista');assert.deepEqual(calls,[1,2]);assert.equal(current.resets(),0);}
+ finally{store.close();}
 });
 
-test('mudança apenas de responsável mantém o processo e atualiza o histórico',async()=>{
- const store=new Store(':memory:');const f=await fixture();const [a]=f.rows;
- try {
-  await collect(store,f.source([[a]]).source,NOW);
-  const current=f.source([[a],[{...a,analyst:'Analista atual'}]]);
-  await collect(store,current.source,NOW);
-  const snapshot=store.snapshot();
-  assert.equal(snapshot.items.length,1);assert.equal(snapshot.items[0].analyst,'Analista atual');
-  assert.equal(snapshot.items[0].detailStatus,'read');assert.equal(current.calls.length,1);
-  assert.deepEqual(snapshot.history.at(-1)!.events.map(e=>e.kind),['analyst']);
- }finally{store.close();}
-});
-
-test('fila que esvazia durante os detalhes só é publicada após duas confirmações de vazio',async()=>{
+test('cancelamento durante os detalhes mantém a coleta anterior e não conta ausência',async()=>{
  const store=new Store(':memory:');const f=await fixture();const [a,b]=f.rows;
- try {
-  await collect(store,f.source([[a,b]]).source,NOW);
-  const current=f.source([[a,b],[]]);
-  await collect(store,current.source,NOW);
-  const snapshot=store.snapshot();
-  assert.equal(current.resets(),2);assert.equal(snapshot.run!.total,0);assert.equal(snapshot.items.length,0);
-  assert.equal(snapshot.history.at(-1)!.events.filter(e=>e.kind==='exit').length,2);
-  assert.equal(snapshot.run!.detailWarning,null);
- }finally{store.close();}
-});
-
-test('mudanças contínuas na conferência param em três consultas e preservam lista e detalhes anteriores',async()=>{
- const store=new Store(':memory:');const f=await fixture();const [a,b,c,d]=f.rows;
- try {
-  await collect(store,f.source([[a,b]]).source,NOW);
-  const previous=store.snapshot();
-  const current=f.source([[a,b],[a,c],[a,d],[b,d]]);
-  await collect(store,current.source,NOW);
-  const snapshot=store.snapshot();
-  assert.equal(current.resets(),3);assert.equal(current.calls.length,2);
-  assert.equal(snapshot.run!.id,previous.run!.id);assert.deepEqual(snapshot.items,previous.items);
-  assert.equal(snapshot.history.length,1);assert.equal(snapshot.latestAttempt!.status,'incomplete');
-  assert.match(snapshot.latestAttempt!.error!,/Conferência final não concluída/);
-  assert.equal(store.db.prepare('SELECT count(*) AS n FROM items WHERE runId=?').get(snapshot.latestAttempt!.id)!.n,0);
-  assert.equal(snapshot.collecting,false);
- }finally{store.close();}
-});
-
-test('consulta final incompleta não autoriza saídas; duas passagens válidas seguintes confirmam a fila',async()=>{
- const store=new Store(':memory:');const f=await fixture();const [a,b]=f.rows;
- const current=f.source([[a,b]]);const page=current.source.page;
- current.source.page=async number=>{
-  if(current.resets()===1) return {number,total:2,rows:[a],hasNext:false};
-  return page(number);
- };
- try {
-  await collect(store,current.source,NOW);
-  assert.equal(current.resets(),3);assert.equal(current.calls.length,2);
-  assert.equal(store.snapshot().run!.total,2);assert.equal(store.snapshot().items.length,2);
- }finally{store.close();}
-});
-
-test('cancelamento na conferência final conserva a coleta anterior e libera o bloqueio',async()=>{
- const store=new Store(':memory:');const f=await fixture();const [a,b]=f.rows;
- try {
-  await collect(store,f.source([[a]]).source,NOW);const previous=store.snapshot();
-  const controller=new AbortController();const current=f.source([[a,b]]);
-  current.source.reset=async()=>{controller.abort();};
-  await collect(store,current.source,NOW,controller.signal);
+ try{
+  await collect(store,f.source([[a,b]]).source,NOW);const previous=store.snapshot();
+  const abort=new AbortController();const current=f.source([[a]]);const detail=current.source.detail;
+  current.source.detail=async row=>{abort.abort();return detail(row);};
+  await collect(store,current.source,NOW,abort.signal);
   assert.equal(store.snapshot().run!.id,previous.run!.id);assert.deepEqual(store.snapshot().items,previous.items);
-  assert.equal(store.snapshot().latestAttempt!.status,'incomplete');assert.equal(store.snapshot().collecting,false);
- }finally{store.close();}
-});
-
-test('primeira coleta instável não publica uma fila parcial e sanitiza erros da origem',async()=>{
- const store=new Store(':memory:');const f=await fixture();const current=f.source([f.rows]);
- current.source.reset=async()=>{throw new Error('token=segredo na mensagem da origem');};
- try {
-  await collect(store,current.source,NOW);
-  assert.equal(store.snapshot().run,null);assert.equal(store.snapshot().items.length,0);
-  assert.equal(store.snapshot().latestAttempt!.status,'incomplete');
-  assert.ok(!store.snapshot().latestAttempt!.error!.includes('segredo'));
   assert.equal(store.snapshot().collecting,false);
  }finally{store.close();}
 });
 
-for(const problem of ['total','duplicate','unconfirmed-empty','network'] as const) test(`conferência final inválida preserva lista anterior: ${problem}`,async()=>{
+for(const problem of ['wrong-page','repeated','unconfirmed-empty','network'] as const)test(`paginação inválida preserva atualização anterior e registra motivo: ${problem}`,async()=>{
  const store=new Store(':memory:');const f=await fixture();const [a,b]=f.rows;
- try {
+ try{
   await collect(store,f.source([[a,b]]).source,NOW);const previous=store.snapshot();
-  const current=f.source([[a,b]]);const page=current.source.page;
+  const current=f.source([[a,b]]);
   current.source.page=async number=>{
-   if(current.resets()===0)return page(number);
-   if(problem==='network')throw new Error('Falha de rede');
+   if(problem==='network'&&number===2)throw new Error('net::ERR_CONNECTION_RESET https://exemplo/?token=segredo');
    if(problem==='unconfirmed-empty')return {number,total:0,rows:[],hasNext:false};
-   return {number,total:problem==='total'&&number===2?3:2,rows:[number===1||problem==='duplicate'?a:b],hasNext:number===1};
+   return {number:problem==='wrong-page'?2:number,total:2,rows:problem==='repeated'?[a]:[number===1?a:b],hasNext:number===1};
   };
   await collect(store,current.source,NOW);
-  assert.equal(current.resets(),3);assert.deepEqual(store.snapshot().items,previous.items);
-  assert.equal(store.snapshot().run!.id,previous.run!.id);assert.equal(store.snapshot().latestAttempt!.status,'incomplete');
+  assert.equal(store.snapshot().run!.id,previous.run!.id);assert.deepEqual(store.snapshot().items,previous.items);
+  assert.equal(store.snapshot().latestAttempt!.status,'incomplete');assert.ok(store.snapshot().diagnostics!.length);
+  assert.ok(!JSON.stringify(store.snapshot().diagnostics).includes('segredo'));
  }finally{store.close();}
 });
 

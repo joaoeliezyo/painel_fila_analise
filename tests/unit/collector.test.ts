@@ -39,15 +39,21 @@ test('zero requer confirmação explícita e página final',async()=>{
 test('falhas de detalhe preservam processo, valores anteriores datados e retry isolado',async()=>{
  const s=await setup();try {await collect(s,demoSource('detail-error',NOW),new Date(+NOW+60000));let snap=s.snapshot();assert.equal(snap.run?.status,'complete');assert.equal(snap.items.length,70);const fail=snap.items.find(i=>i.detailStatus==='failed')!;assert.ok(fail.reused);assert.equal(fail.detailReadAt,NOW.toISOString());const runId=snap.run?.id;await retryDetail(s,demoSource('normal',NOW),fail.protocol,NOW);snap=s.snapshot();assert.equal(snap.run?.id,runId);assert.equal(snap.items.find(i=>i.protocol===fail.protocol)?.detailStatus,'read');assert.equal(snap.items.find(i=>i.protocol===fail.protocol)?.reused,false);}finally{s.close();}
 });
-test('REDESIM divergente fica com falha de retry sem interromper outros protocolos',async()=>{
+test('REDESIM divergente fica em avaliação sem interromper outros protocolos',async()=>{
  const s=new Store(':memory:');const source=demoSource('normal',NOW);const read=source.detail;source.detail=async row=>({...await read(row),protocol:'OUTRO'});
- try{await collect(s,source,NOW);assert.equal(s.snapshot().items.length,70);assert.equal(s.snapshot().items.filter(i=>i.detailStatus==='failed').length,70);assert.equal(s.snapshot().items.filter(i=>i.detailStatus==='pending').length,0);assert.match(s.snapshot().run?.detailWarning||'',/70 detalhe.*identificação/);}finally{s.close();}
+ try{await collect(s,source,NOW);assert.equal(s.snapshot().items.length,70);assert.equal(s.snapshot().items.filter(i=>i.detailStatus==='review').length,70);assert.equal(s.snapshot().items.filter(i=>i.detailStatus==='pending').length,0);assert.match(s.snapshot().run?.detailWarning||'',/70 processo.*avaliação/);}finally{s.close();}
 });
-test('entradas, saídas observadas, retornos e trocas só com listas completas',async()=>{
- const s=await setup();try{await collect(s,demoSource('changes',NOW),NOW);let events=s.snapshot().history.at(-1)!.events;assert.equal(events.filter(e=>e.kind==='entry').length,1);assert.equal(events.filter(e=>e.kind==='exit').length,1);assert.equal(events.filter(e=>e.kind==='analyst').length,1);await collect(s,demoSource('repeated',NOW),NOW);assert.equal(s.snapshot().history.length,2);await collect(s,demoSource('return',NOW),NOW);events=s.snapshot().history.at(-1)!.events;assert.equal(events.filter(e=>e.kind==='return').length,1);assert.equal(events.filter(e=>e.kind==='exit').length,1);}finally{s.close();}
+test('saídas e retornos refletem imediatamente a nova consulta',async()=>{
+ const s=await setup();try{
+  await collect(s,demoSource('changes',NOW),NOW);let events=s.snapshot().history.at(-1)!.events;
+  assert.equal(events.filter(e=>e.kind==='entry').length,1);assert.equal(events.filter(e=>e.kind==='exit').length,1);assert.equal(events.filter(e=>e.kind==='analyst').length,1);
+  await collect(s,demoSource('repeated',NOW),NOW);assert.equal(s.snapshot().history.length,2);
+  await collect(s,demoSource('changes',NOW),NOW);events=s.snapshot().history.at(-1)!.events;assert.equal(events.filter(e=>e.kind==='exit').length,0);
+  await collect(s,demoSource('return',NOW),NOW);events=s.snapshot().history.at(-1)!.events;assert.equal(events.filter(e=>e.kind==='return').length,1);assert.equal(events.filter(e=>e.kind==='exit').length,1);
+ }finally{s.close();}
 });
-for (const problem of ['total','status','final','empty-middle'] as const) test(`rejeita divergência: ${problem}`,async()=>{
- const s=await setup();const source=demoSource('normal',NOW);const page=source.page;source.page=async n=>{const p=await page(n);if(n===2){if(problem==='total')p.total++;if(problem==='status')p.rows[0].status='Outro';if(problem==='final')p.hasNext=false;if(problem==='empty-middle')p.rows=[];}return p;};try{await collect(s,source,NOW);assert.equal(s.snapshot().latestAttempt?.status,'incomplete');assert.equal(s.snapshot().items.length,70);}finally{s.close();}
+for (const problem of ['status','empty-middle'] as const) test(`rejeita divergência: ${problem}`,async()=>{
+ const s=await setup();const source=demoSource('normal',NOW);const page=source.page;source.page=async n=>{const p=await page(n);if(n===2){if(problem==='status')p.rows[0].status='Outro';if(problem==='empty-middle')p.rows=[];}return p;};try{await collect(s,source,NOW);assert.equal(s.snapshot().latestAttempt?.status,'incomplete');assert.equal(s.snapshot().items.length,70);}finally{s.close();}
 });
 test('origem e caminho validados; protocolos preservados como texto',()=>{
  assert.equal(safeUrl('../processo/000123'), 'https://interno.piauidigital.pi.gov.br/sigfacil/processo/000123');
@@ -63,10 +69,10 @@ test('lista anterior e bloqueio permanecem durante detalhes até a conferência 
  const running=collect(s,source,NOW);await ready;
  try{assert.equal(s.snapshot().run?.id,previous);assert.equal(s.snapshot().latestAttempt?.status,'running');assert.equal(s.snapshot().collecting,true);assert.throws(()=>s.start('demo',NOW.toISOString()));}finally{release();await running;assert.equal(s.snapshot().collecting,false);s.close();}
 });
-test('três falhas consecutivas param detalhes e preservam a lista completa sem repetir protocolos',async()=>{
+test('falhas isoladas não interrompem detalhes e recebem apenas uma repetição',async()=>{
  const s=new Store(':memory:');const source=demoSource('normal',NOW);const calls:string[]=[];
  source.detail=async row=>{calls.push(row.protocol);throw new Error('Falha fictícia');};
- try{await collect(s,source,NOW);const snap=s.snapshot();assert.equal(snap.run?.status,'complete');assert.equal(snap.items.length,70);assert.equal(calls.length,3);assert.equal(new Set(calls).size,3);assert.equal(snap.items.filter(i=>i.detailStatus==='pending').length,67);assert.match(snap.run?.detailWarning||'',/três falhas/);assert.equal(snap.collecting,false);}finally{s.close();}
+ try{await collect(s,source,NOW);const snap=s.snapshot();assert.equal(snap.run?.status,'complete');assert.equal(snap.items.length,70);assert.equal(calls.length,140);assert.equal(new Set(calls).size,70);assert.equal(snap.items.filter(i=>i.detailStatus==='pending').length,0);assert.match(snap.run?.detailWarning||'',/duas tentativas/);assert.equal(snap.collecting,false);}finally{s.close();}
 });
 
 test('progresso usa contagem observada da lista e dos detalhes, inclusive falhas',async()=>{

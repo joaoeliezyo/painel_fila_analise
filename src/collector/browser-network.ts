@@ -7,9 +7,9 @@ type PausedRequest = {
 };
 
 /** Keep native static-asset caching without caching process documents or AJAX data. */
-export async function configureCollectionPage(context: BrowserContext, page: Page, listingUrl: string) {
+export async function configureCollectionPage(context: BrowserContext, page: Page, listingUrl: string, loginUrl?: string) {
   const client = await context.newCDPSession(page);
-  const stats = { staticResponses:0, staticCacheHits:0, uncachedDataRequests:0, blockedNavigations:0 };
+  const stats = { staticResponses:0, staticCacheHits:0, uncachedDataRequests:0, blockedNavigations:0, sessionRedirects:0 };
   const staticTypes = new Set(['Script','Stylesheet','Image','Font','Media']);
   const types = new Map<string,string>(), counted = new Set<string>();
   const cacheHit = (id: string) => {
@@ -32,7 +32,10 @@ export async function configureCollectionPage(context: BrowserContext, page: Pag
     try {
       if (event.resourceType === 'Document' && event.frameId === mainFrame) {
         try { safeUrl(event.request.url,listingUrl); }
-        catch { stats.blockedNavigations++; await client.send('Fetch.failRequest',{requestId:event.requestId,errorReason:'Aborted'}); return; }
+        catch {
+          stats.blockedNavigations++;
+          if(loginUrl){const target=new URL(event.request.url),login=new URL(loginUrl);if(target.origin===login.origin && target.pathname===login.pathname)stats.sessionRedirects++;}
+          await client.send('Fetch.failRequest',{requestId:event.requestId,errorReason:'Aborted'}); return; }
       }
       stats.uncachedDataRequests++;
       const headers = Object.entries(event.request.headers)

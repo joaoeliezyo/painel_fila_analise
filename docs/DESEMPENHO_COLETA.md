@@ -31,13 +31,13 @@ Os dois primeiros resultados foram reaproveitados dos relatórios existentes, se
 
 As medições foram realizadas no mesmo computador em 26/12/2026, com Node 24, Chrome em segundo plano e o mesmo banco. Datas dos relatórios, em UTC: `2026-12-26T03:39:48.054Z`, `2026-12-26T03:59:06.263Z` e `2026-12-26T04:41:00.012Z`. Cada execução abriu sua própria sessão temporária e manteve a listagem isolada dos detalhes.
 
-## Cache e paralelismo observados
+## Cache e paralelismo observados na medição histórica
 
 A nova execução registrou **16053 respostas de arquivos estáticos vindas do cache**, entre 16354 respostas estáticas observadas (98,2%). Foram registradas 1782 consultas de documentos/dados sem reaproveitamento de respostas antigas, e o máximo de detalhes simultâneos observado foi **2**.
 
 O controle de navegação usa o protocolo do Chromium sem ativar o roteamento global do Playwright que desabilita o cache HTTP. Documentos e requisições XHR/fetch recebem `Cache-Control: no-cache, no-store` e `Pragma: no-cache`; arquivos estáticos seguem as regras normais de cache do servidor. A validação de origem e caminho continua ativa, inclusive em redirecionamentos. O contexto e seu cache são encerrados ao fim da sessão; não há exportação de cookies ou perfil persistente.
 
-> Atualização posterior à medição: foi confirmado que os sete protocolos rejeitados constam em “Processos Vinculados” e têm andamentos próprios. A validação de identidade permanece estrita; divergências agora não interrompem a leitura dos demais processos. Os tempos e pendências abaixo continuam sendo o registro da versão medida, anterior a essa correção.
+> Atualização posterior à medição: foi confirmado que os sete protocolos rejeitados constam em “Processos Vinculados”. Pela regra de negócio esclarecida em 28/12/2026, principal e vinculados são analisados como um conjunto. A implementação passa a conferir os vínculos contra a fila final e contar cada principal uma vez, sem copiar seus dados para o vinculado. Divergências não interrompem os demais processos. Os tempos e pendências abaixo continuam sendo o registro da versão medida, anterior a essas alterações; não houve nova medição desse fluxo.
 
 ## Limites da comparação
 
@@ -64,3 +64,11 @@ npm run benchmark:collection -- optimized
 ```
 
 O comando executa uma coleta real e atualiza a lista válida do banco configurado. A opção `--full` força a leitura completa, mas mantém as demais otimizações atuais; portanto, não recria a versão histórica sequencial. Confira sempre status, escopo e contagens antes de comparar tempos.
+
+## Política periódica posterior às medições
+
+Em 28/12/2026 o usuário aprovou uma passagem pela fila com total variável, deduplicação, repetição de detalhes com falha e saídas após duas ausências em atualizações concluídas. Não há mais pesquisa final exigindo duas listas iguais. As medições anteriores incluem essa etapa antiga; não foi feito novo benchmark para a política periódica. Durante a validação, as atualizações são disparadas manualmente e nenhum agendamento foi habilitado.
+
+## Correção posterior: leitura sequencial obrigatória
+
+A partir da auditoria de 28/12/2026, o modo de duas abas foi removido. A sessão real apresentou mistura de Nome Empresarial entre processos, mesmo com REDESIM e CNPJ próprios. Os números acima descrevem a implementação histórica e não validam a correção atual. O fluxo atual usa uma aba de detalhes e bloqueio por sessão, mantendo cache estático e extração em lote. A primeira atualização revalida os dados fixos antigos; as seguintes podem voltar a reutilizar apenas os dados fixos comprovadamente coerentes. Não há nova medição comparável de duração total.

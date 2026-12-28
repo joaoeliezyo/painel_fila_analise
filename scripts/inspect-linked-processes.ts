@@ -9,7 +9,7 @@ const config=connectionConfig('real');
 const db=new DatabaseSync(config.databasePath,{readOnly:true});
 const run=db.prepare("SELECT id FROM runs WHERE status='complete' ORDER BY id DESC LIMIT 1").get();
 if(!run)throw new Error('Sem coleta válida');
-const rows=db.prepare("SELECT protocol,listing FROM items WHERE runId=? AND detailStatus='failed' ORDER BY rowid").all(run.id).map(r=>({protocol:String(r.protocol),url:JSON.parse(String(r.listing)).url as string}));
+const rows=db.prepare("SELECT protocol,listing FROM items WHERE runId=? AND detailStatus IN ('failed','review') ORDER BY rowid").all(run.id).map(r=>({protocol:String(r.protocol),url:JSON.parse(String(r.listing)).url as string}));
 db.close();
 let browser:Browser|undefined;let session:Awaited<ReturnType<typeof openCollectionSession>>|undefined;
 try {
@@ -40,7 +40,8 @@ try {
   for(let number=1;number<=10000;number++){
    const result=await session.source.page(number);
    if(result.rows.some(r=>r.protocol===expected)){
-    const candidates=await Promise.all(context.pages().map(async p=>({page:p,protocols:await p.locator('#grid tbody tr td:nth-child(1) a').allTextContents().catch(()=>[] as string[])})));
+    const candidates=[];
+    for(const candidate of context.pages())candidates.push({page:candidate,protocols:await candidate.locator('#grid tbody tr td:nth-child(1) a').allTextContents().catch(()=>[] as string[])});
     const list=candidates.find(c=>c.protocols.some(value=>value.trim()===expected))?.page;
     if(!list)throw new Error('Aba da fila não localizada para o protocolo esperado');
     const anchor=list.locator('#grid tbody tr td:nth-child(1) a').filter({hasText:expected});

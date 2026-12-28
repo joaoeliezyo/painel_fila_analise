@@ -4,6 +4,7 @@ import type { ConnectionConfig } from './config.js';
 import { readDetail, type Selectors } from './browser.js';
 import { safeUrl, validateDetail } from './collector.js';
 import { Store } from '../server/store.js';
+import { ProtocolMismatchError } from './errors.js';
 import { QUEUE_STATUS } from '../shared/domain.js';
 
 // Independent DOM reading for reconciliation; never inspect authentication state.
@@ -19,8 +20,6 @@ async function observedDetail(page: Page) {
       movement:values.length ? {type:values[0],timestamp:values[1].match(/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}/)?.[0]} : null,
       assignment:assignment ? {name:assignment.split('para:').slice(1).join('para:').trim(),timestamp:assignment.match(/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}/)?.[0]} : null,
       companyFields:document.querySelectorAll('#dados-lista-estabelicimento dl').length,
-      requirementRecords:document.querySelectorAll('#dados-exigencia-table > tr:has(td:nth-child(5))').length,
-      requirementsEmpty:document.querySelector('#card-dados-exigencias .alert-info')?.textContent?.trim() === 'Nenhum registro encontrado',
     };
   });
 }
@@ -29,7 +28,7 @@ export async function inspectSingle(page: Page, selectorPath = 'config/selectors
   const detail = await readDetail(page,selectors);
   const ui = await observedDetail(page);
   const matches = detail.protocol === ui.protocol && JSON.stringify(detail.lastMovement) === JSON.stringify(ui.movement) && JSON.stringify(detail.lastAssignment) === JSON.stringify(ui.assignment);
-  return { matches, protocol:detail.protocol, movement:detail.lastMovement, assignment:detail.lastAssignment, company:detail.company.state, requirements:detail.requirements.state, requirementRecords:detail.requirements.fields.length, ui };
+  return { matches, protocol:detail.protocol, movement:detail.lastMovement, assignment:detail.lastAssignment, company:detail.company.state, ui };
 }
 export async function retryAndReconcile(context: BrowserContext, config: ConnectionConfig, selectorPath = 'config/selectors.sigfacil.json', onlyUnread = false) {
   const selectors = JSON.parse(readFileSync(selectorPath,'utf8')) as Selectors;
@@ -37,7 +36,7 @@ export async function retryAndReconcile(context: BrowserContext, config: Connect
   store.bindEnvironment(config.profile,config.origin);
   const before = store.snapshot();
   if (!before.run || before.run.mode !== config.profile) {store.close();throw new Error('Não há lista válida deste ambiente');}
-  const selected = onlyUnread ? before.items.filter(i => i.detailStatus !== 'read') : before.items;
+  const selected = onlyUnread ? before.items.filter(i => !['read','linked'].includes(i.detailStatus)) : before.items;
   let prior: {runId:number;compared:number;mismatches:string[];states:Record<string,number>} | null = null;
   if (onlyUnread) {
     try { const r=JSON.parse(readFileSync(`data/${config.profile}/detail-reconciliation.json`,'utf8')); if(r.runId===before.run.id && r.compared===before.items.length-selected.length)prior=r; } catch {}
@@ -46,31 +45,33 @@ export async function retryAndReconcile(context: BrowserContext, config: Connect
   page.setDefaultTimeout(15000);
   store.acquire();
   let read=0,failed=0,consecutive=0,compared=0;const mismatches:string[]=[];
-  const states={companyEmpty:0,requirementsEmpty:0,requirementsFilled:0,historyEmpty:0,assignmentsEmpty:0};
+  const states={companyEmpty:0,historyEmpty:0,assignmentsEmpty:0};
   try {
     for (const row of selected) {
       try {
         await page.goto(safeUrl(row.url,config.listingUrl),{waitUntil:'domcontentloaded'});
-        const detail = await readDetail(page,selectors);
+        const detail = await readDetail(page,selectors,row.protocol);
         const ui = await observedDetail(page);
         if (ui.protocol !== row.protocol || JSON.stringify(detail.lastMovement) !== JSON.stringify(ui.movement) || JSON.stringify(detail.lastAssignment) !== JSON.stringify(ui.assignment)) {mismatches.push(row.protocol);throw new Error('Reconciliation mismatch');}
         store.saveDetail(row.protocol,validateDetail(detail,row.protocol,before.timezone),new Date().toISOString());
         compared++;read++;consecutive=0;
         states.companyEmpty+=Number(detail.company.state==='empty');
-        states.requirementsEmpty+=Number(detail.requirements.state==='empty');
-        states.requirementsFilled+=Number(detail.requirements.state==='read');
         states.historyEmpty+=Number(!detail.lastMovement);states.assignmentsEmpty+=Number(!detail.lastAssignment);
-      } catch {
+      } catch (error) {
+        if (error instanceof ProtocolMismatchError) {
+          store.failDetail(row.protocol,'Protocolo divergente encaminhado para conferência de vínculos',{actualProtocol:error.actualProtocol,linkedProtocols:error.linkedProtocols});
+          consecutive=0;continue;
+        }
         store.failDetail(row.protocol,'Leitura ou reconciliação do detalhe não concluída');failed++;consecutive++;
         if(consecutive>=3){store.warnDetails(before.run.id,'Leitura interrompida após três falhas consecutivas. Verifique as seções pendentes antes de repetir.');break;}
       }
       if((read+failed)%10===0)console.log(JSON.stringify({stage:'details',read,failed,total:before.items.length}));
     }
-    if(store.snapshot().items.every(i=>i.detailStatus==='read'))store.db.prepare('UPDATE runs SET detailWarning=NULL WHERE id=?').run(before.run.id);
+    if(store.snapshot().items.every(i=>['read','linked'].includes(i.detailStatus)))store.db.prepare('UPDATE runs SET detailWarning=NULL WHERE id=?').run(before.run.id);
     const current=store.snapshot();
     const cumulativeMismatches=prior ? [...prior.mismatches.filter(p=>!selected.some(i=>i.protocol===p)),...mismatches] : mismatches;
     const cumulativeStates=Object.fromEntries(Object.entries(states).map(([key,n])=>[key,n+(prior?.states[key]||0)]));
-    const report={checkedAt:new Date().toISOString(),runId:before.run.id,total:before.items.length,attempted:selected.length,read:current.items.filter(i=>i.detailStatus==='read').length,failed:current.items.filter(i=>i.detailStatus==='failed').length,compared:compared+(prior?.compared||0),mismatches:cumulativeMismatches,states:cumulativeStates};
+    const report={checkedAt:new Date().toISOString(),runId:before.run.id,total:before.items.length,attempted:selected.length,read:current.items.filter(i=>i.detailStatus==='read').length,failed:current.items.filter(i=>i.detailStatus==='failed').length,linked:current.items.filter(i=>i.detailStatus==='linked').length,review:current.items.filter(i=>i.detailStatus==='review').length,compared:compared+(prior?.compared||0),mismatches:cumulativeMismatches,states:cumulativeStates};
     mkdirSync(`data/${config.profile}`,{recursive:true,mode:0o700});writeFileSync(`data/${config.profile}/detail-reconciliation.json`,JSON.stringify(report,null,2),{mode:0o600});
     return report;
   } finally {store.finish();store.close();await page.close();}

@@ -27,7 +27,7 @@ try {
  const track=()=>{activeDetails++;maxActiveDetails=Math.max(maxActiveDetails,activeDetails);return performance.now();};
  const detail=source.detail;
  source.detail=async row=>{const before=track();counts.full++;try{return await detail(row);}finally{activeDetails--;timing.fullMs+=performance.now()-before;}};
- // The legacy metric "history" counts partial updates, now including requirements.
+ // The legacy metric "history" counts partial history and assignment updates.
  const updates=source.updates;
  if(updates)source.updates=async row=>{const before=track();counts.history++;try{return await updates(row);}finally{activeDetails--;timing.historyMs+=performance.now()-before;}};
  const page=source.page;
@@ -43,7 +43,7 @@ try {
  });
  const collectMs=performance.now()-collectStarted;
  const snapshot=store.snapshot();
- const report={label,measuredAt:new Date().toISOString(),loginMs,collectMs,totalMs:performance.now()-started,counts,timing,detailsWallMs,maxActiveDetails,network:source.diagnostics?.(),sections:['Exigência','Histórico de Andamento do Processo','Atribuições'],status:snapshot.latestAttempt?.status,error:snapshot.latestAttempt?.error,items:snapshot.items.length,read:snapshot.items.filter(i=>i.detailStatus==='read').length,failed:snapshot.items.filter(i=>i.detailStatus==='failed').length,pending:snapshot.items.filter(i=>i.detailStatus==='pending').length};
+ const report={label,measuredAt:new Date().toISOString(),loginMs,collectMs,totalMs:performance.now()-started,counts,timing,detailsWallMs,maxActiveDetails,network:source.diagnostics?.(),sections:['Processos Vinculados','Exigência','Histórico de Andamento do Processo','Atribuições'],status:snapshot.latestAttempt?.status,error:snapshot.latestAttempt?.error,items:snapshot.items.length,observed:snapshot.run?.total,retainedMissing:snapshot.items.filter(i=>i.notObservedCount).length,read:snapshot.items.filter(i=>i.detailStatus==='read').length,failed:snapshot.items.filter(i=>i.detailStatus==='failed').length,pending:snapshot.items.filter(i=>i.detailStatus==='pending').length,linked:snapshot.items.filter(i=>i.detailStatus==='linked').length,review:snapshot.items.filter(i=>i.detailStatus==='review').length};
  mkdirSync('data/benchmarks',{recursive:true,mode:0o700});
  writeFileSync(`data/benchmarks/${label}.json`,JSON.stringify(report,null,2)+'\n',{mode:0o600});
  console.log(JSON.stringify(report));

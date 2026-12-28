@@ -38,7 +38,7 @@ test('cache reutiliza CSS e scripts, mas documentos e AJAX são consultados nova
  }finally{await page.close();await server.close();}
 });
 
-test('duas abas independentes limitam concorrência e não misturam os protocolos',async({context,page})=>{
+test('chamadas simultâneas à fonte são enfileiradas e nunca navegam dois processos ao mesmo tempo',async({context,page})=>{
  context.setDefaultTimeout(3000);
  const selectors=JSON.parse(readFileSync('tests/fixtures/selectors.synthetic.json','utf8')) as Selectors;
  const detail=readFileSync('tests/fixtures/detail.synthetic.html','utf8');
@@ -57,12 +57,41 @@ test('duas abas independentes limitam concorrência e não misturam os protocolo
   const results=await Promise.all(rows.map(row=>source.updates!(row)));
   expect(results.map(r=>r.protocol)).toEqual(rows.map(r=>r.protocol));
   expect(results.map(r=>r.lastAssignment?.name)).toEqual(rows.map(r=>r.protocol));
-  expect(maxActive).toBe(2);expect(source.detailConcurrency).toBe(2);
+  expect(maxActive).toBe(1);expect(source.detailConcurrency).toBe(1);
  }finally{await Promise.all(context.pages().map(p=>p.close()));await server.close();}
 });
 
 
 test('extração em lote funciona no executor tsx usado pela coleta real',async()=>{
  const {stdout}=await promisify(execFile)(process.execPath,['--import','tsx','tests/fixtures/collector-runtime.ts'],{env:process.env,timeout:15000});
- expect(JSON.parse(stdout.trim())).toEqual({total:1,protocol:'DEMO00000001',requirements:'empty',movement:'Conferido em',assignment:'Analista Antigo Demo'});
+ expect(JSON.parse(stdout.trim())).toEqual({total:1,protocol:'DEMO00000001',company:'read',fixedVerified:true,requirements:'unavailable',movement:'Conferido em',assignment:'Analista Antigo Demo'});
+});
+
+test('fontes da mesma sessão isolam o ciclo AJAX completo e o nome empresarial de cada processo',async({context,page})=>{
+ const original=JSON.parse(readFileSync('tests/fixtures/selectors.synthetic.json','utf8')) as Selectors;
+ const selectors={...original,detail:{...original.detail,settleAssignmentsAjax:true}};
+ const fixture=readFileSync('tests/fixtures/detail.synthetic.html','utf8');let selected='';
+ const query='<meta charset="utf-8"><form onsubmit="event.preventDefault()"><select id="status"><option>Aguardando Análise Singular</option></select><select id="filed"><option>Sim</option></select><button id="search">Pesquisar</button></form><div id="ready">Pronto</div>';
+ const server=await serve((req,res)=>{
+  if(req.url==='/sigfacil/company'){
+   const name=`Empresa ${selected}`;setTimeout(()=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({name}));},150);return;
+  }
+  const protocol=req.url?.match(/\/processo\/(DEMO\d+)/)?.[1];
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+  if(!protocol){if(req.url==='/sigfacil/lista')selected='LIST';res.end(query);return;}
+  selected=protocol;
+  const html=fixture.replaceAll('DEMO00000001',protocol).replace('Analista Antigo Demo',protocol).replace('Empresa Fictícia Ltda.','Carregando').replace("document.getElementById('company').hidden=false", "document.getElementById('company').hidden=false;window.jQuery.active++;fetch('/sigfacil/company').then(r=>r.json()).then(data=>{document.querySelector('#company dd').textContent=data.name;window.jQuery.active--;})");
+  res.end(html+'<script>window.jQuery={active:0};</script>');
+ });
+ try{
+  const config={profile:'real' as const,loginUrl:server.origin,listingUrl:`${server.origin}/sigfacil/lista`,origin:server.origin,databasePath:':memory:'};
+  const first=await browserSource(context,page,config,selectors),second=await browserSource(context,page,config,selectors);
+  const rows=[1,2].map(n=>({protocol:`DEMO${String(n).padStart(8,'0')}`,url:`${server.origin}/sigfacil/processo/DEMO${String(n).padStart(8,'0')}`,company:`Empresa DEMO${String(n).padStart(8,'0')}`,filedAt:'01/12/2026',status:'Aguardando Análise Singular',analyst:''}));
+  const results=await Promise.all([first.detail(rows[0]),second.detail(rows[1])]);
+  expect(results.map(result=>result.sectionStates?.company)).toEqual([{state:'read'},{state:'read'}]);
+  expect(results.map(result=>result.company.fields[0]['Nome empresarial'])).toEqual(rows.map(row=>row.company));
+  expect(results.every(result=>result.fixedVerified)).toBe(true);
+  const mixed=await Promise.all([first.detail(rows[0]),second.updates!(rows[1]),first.reset!()]);
+  expect(mixed[0].company.fields[0]['Nome empresarial']).toBe(rows[0].company);
+ }finally{await Promise.all(context.pages().map(item=>item.close()));await server.close();}
 });

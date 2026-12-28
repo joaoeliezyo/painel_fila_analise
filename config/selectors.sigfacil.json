@@ -47,6 +47,11 @@
     "empty": ":not(*)"
   },
   "detail": {
+    "linked": {
+      "root": "#lista-vinculados",
+      "protocols": ":scope > div > h2[id]",
+      "expand": "#dados-processos-vinculados > h2"
+    },
     "protocol": "#card-dados-processo #protocolo_redesim",
     "process": {
       "root": "#card-dados-processo:has(#protocolo_redesim)",
@@ -56,12 +61,16 @@
       "empty": ":not(*)"
     },
     "company": {
-      "root": "#dados-lista-estabelicimento:has(dl)",
+      "root": "#dados-lista-estabelicimento",
       "row": "dl:has(dt)",
       "label": "dt",
       "value": "dd",
       "empty": ":not(*)",
-      "expand": "#dados-estabelecimento > h2"
+      "expand": "#dados-estabelecimento > h2",
+      "container": "#dados-estabelecimento > .card",
+      "requiredLabels": [
+        "Nome Empresarial"
+      ]
     },
     "requirements": {
       "root": "#card-dados-exigencias:has(tbody tr:has(td:nth-child(5)), .alert-info)",
@@ -89,6 +98,7 @@
     "expandAssignments": "#card-andamento-atribuicoes > h2",
     "noAssignments": ":not(*)",
     "assignmentsEmptyTextPattern": "^\\s*$",
-    "settleAssignmentsAjax": true
+    "settleAssignmentsAjax": true,
+    "movementTypePattern": "\\bem\\s*:?\\s*$"
   }
 }

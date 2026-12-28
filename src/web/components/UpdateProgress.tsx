@@ -6,7 +6,7 @@ export const UPDATE_STAGES = {
   authenticating: 'Autenticando',
   listing: 'Extraindo a lista de processos',
   details: 'Extraindo os detalhes',
-  reconciling: 'Conferindo a fila atual',
+  reconciling: 'Conferindo vínculos e ausências',
   finalizing: 'Finalizando',
   complete: 'Atualização concluída',
   failed: 'Atualização não concluída',
@@ -22,6 +22,6 @@ export function UpdateProgress({ state }: { state: UpdateState | undefined }) {
     <progress aria-label="Progresso da extração" max={100} value={value}/>
     <p>{state.message}</p>
     {state.attempt !== undefined && state.attempt > 1 && <p className="small">Tentativa {state.attempt} de {state.maxAttempts} · a fila mudou durante a consulta anterior.</p>}
-    {counts && counts.total !== null && <small>{counts.pages} página(s) · {counts.listed} de {counts.total} processos na lista · {counts.processed} de {counts.total} detalhes processados{counts.failed > 0 ? ` · ${counts.failed} falha(s)` : ''}</small>}
+    {counts && counts.total !== null && <small>{counts.pages} página(s) · {counts.listed} de {counts.total} protocolos observados · {counts.processed} de {counts.total} detalhes processados{counts.retries ? ` · ${counts.retries} nova(s) tentativa(s)` : ''}{counts.failed > 0 ? ` · ${counts.failed} falha(s)` : ''}</small>}
   </section>;
 }
