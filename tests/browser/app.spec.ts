@@ -37,12 +37,12 @@ test('KPIs, ordem das seções, filtros e detalhe acessível',async({page,reques
  await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000005');await expect(page.locator('.queue tbody tr')).toHaveCount(1);await expect(page.locator('#fila tbody')).toContainText('Sem analista atribuído');
  await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('Analista Antigo Demo');await expect(page.getByRole('dialog')).toContainText('Responsável da listagem: Sem analista atribuído');
  await page.getByRole('button',{name:'Fechar detalhes'}).click();
- await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('');await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('unassigned');await expect(page.locator('.queue tbody tr')).toHaveCount(14);
+ await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('');await page.locator('#fila .more-filters > summary').click();await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('unassigned');await expect(page.locator('.queue tbody tr')).toHaveCount(14);
  await page.locator('#fila').getByLabel('Atribuição',{exact:true}).selectOption('');await page.locator('#fila').getByLabel('Faixa de espera',{exact:true}).selectOption('Indisponível');await expect(page.locator('.queue tbody tr')).toHaveCount(7);
 });
 test('lista incompleta preservada, detalhe com falha e retry, fila vazia confirmada',async({page,request})=>{
  await simulate(request);await simulate(request,'repeated');await page.goto('/');await expect(page.getByText(/A última atualização válida foi preservada/)).toBeVisible();await expect(page.locator('.queue tbody tr')).toHaveCount(20);
- await simulate(request,'detail-error');await page.reload();await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000009');await page.getByRole('button',{name:'Falha · tentar ler'}).click();await expect(page.getByRole('dialog')).toContainText('Detalhes reaproveitados');await page.getByRole('button',{name:'Tentar ler este detalhe'}).click();await expect(page.getByRole('dialog').getByText('Detalhe lido em',{exact:false})).toBeVisible();await expect(page.getByRole('button',{name:'Tentar ler este detalhe'})).toHaveCount(0);await page.getByRole('button',{name:'Fechar detalhes'}).click();
+ await simulate(request,'detail-error');await page.reload();await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000009');await page.getByRole('button',{name:'Falha · tentar ler'}).click();await expect(page.getByRole('dialog')).toContainText('Detalhes reaproveitados');await page.getByRole('button',{name:'Tentar ler este detalhe'}).click();await page.getByRole('dialog').locator('.detail-read-times > summary').click();await expect(page.getByRole('dialog').getByText('Detalhe lido em',{exact:false})).toBeVisible();await expect(page.getByRole('button',{name:'Tentar ler este detalhe'})).toHaveCount(0);await page.getByRole('button',{name:'Fechar detalhes'}).click();
  await simulate(request,'empty');await simulate(request,'empty');await page.reload();await expect(page.getByText('Fila vazia confirmada pela última coleta completa.')).toBeVisible();
 });
 test('layout móvel sem transbordamento da página; rolagem da tabela isolada',async({page,request})=>{
@@ -103,21 +103,18 @@ test('conferência independente usa o nome visível quando HTML contém espaços
  const result=await inspectSingle(page);expect(result.matches).toBe(true);expect(result.assignment?.name).toBe('Analista Antigo Demo');
 });
 
-test('novo design: logos, seis gráficos e persistência entre coletas completas',async({page,request})=>{
+test('layout reorganizado: rodapé institucional, quatro gráficos e acesso aos detalhes',async({page,request})=>{
  await simulate(request);await simulate(request,'changes');await page.goto('/');
- await expect(page.locator('.charts article')).toHaveCount(6);
+ await expect(page.locator('.charts > article')).toHaveCount(4);
  const headerLogo=page.locator('.institutional-header img');const footerLogo=page.locator('.institutional-footer img');
  await expect(headerLogo).toHaveAttribute('src','/logo-independente.svg');await expect(footerLogo).toHaveAttribute('src','/logo-independente.svg');
  expect(await footerLogo.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
- expect(await page.locator('.footer-content').evaluate(el=>el.querySelector('img')!.getBoundingClientRect().right<el.querySelector('section')!.getBoundingClientRect().left)).toBe(true);
+ await expect(page.locator('.institutional-footer').getByRole('heading',{name:'Nossos Sites'})).toBeVisible();
  const snapshot=await(await request.get('/api/queue')).json();
+ await expect(page.locator('.charts article')).toHaveCount(4);
  const volumeSum=await page.locator('.stacked-bars li>div:first-child strong').allTextContents();
  expect(volumeSum.reduce((sum,v)=>sum+Number(v),0)).toBe(snapshot.items.length);
- const latest=snapshot.persistence.points.at(-1);
- await expect(page.locator('.persistence-summary')).toContainText(`${latest.confirmed} processos sem mudança observada`);
- await page.getByText('Consultar comparações entre consultas',{exact:true}).click();
- await expect(page.locator('.persistence-values tbody tr')).toHaveCount(Math.min(20,snapshot.persistence.points.length));
- await page.locator('.chart-process').first().click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Fechar detalhes'}).click();
+ await page.locator('.top-waits .chart-process').first().click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Fechar detalhes'}).click();
  await expect(page.locator('.institutional-footer').getByRole('heading',{name:'Nossos Sites'})).toBeVisible();
  await expect(page.locator('.institutional-footer').getByRole('link',{name:'Instagram'})).toHaveAttribute('href','https://www.instagram.com/jucepidigital/');
  await page.screenshot({path:'test-results/novo-design-desktop.png',fullPage:true});
@@ -139,11 +136,11 @@ test('botão Atualizar dados acompanha autenticação automática, progresso, ca
   update={...update,phase:'cancelled',message:'Atualização cancelada. Os dados válidos foram preservados.'};return route.fulfill({status:202,json:{status:'cancelling'}});
  });
  await page.goto('/');await expect(page.locator('.queue tbody tr')).toHaveCount(Math.min(20,initial.items.length));
- await page.getByRole('button',{name:'Atualizar dados',exact:true}).click();await expect(page.getByText('Autenticando em segundo plano.',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Atualizar dados',exact:true}).click();await expect(page.getByRole('region',{name:'Andamento da atualização'}).getByText('Autenticando em segundo plano.',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Atualizando…'})).toBeDisabled();
- await page.getByRole('button',{name:'Cancelar atualização'}).click();await expect(page.getByText('Atualização cancelada. Os dados válidos foram preservados.',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Cancelar atualização'}).click();await expect(page.locator('.update-outcome')).toContainText('Atualização cancelada. Os dados válidos foram preservados.');
  await page.getByRole('button',{name:'Atualizar dados',exact:true}).click();
- update={...update,phase:'listing',message:'Lendo as páginas da fila.',progress:{stage:'listing',percent:25,listed:35,processed:0,failed:0,total:70,pages:4}};await page.clock.runFor(5100);await expect(page.getByText('Lendo as páginas da fila.',{exact:true})).toBeVisible();await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','25');
+ update={...update,phase:'listing',message:'Lendo as páginas da fila.',progress:{stage:'listing',percent:25,listed:35,processed:0,failed:0,total:70,pages:4}};await page.clock.runFor(5100);await expect(page.getByRole('region',{name:'Andamento da atualização'}).getByText('Lendo as páginas da fila.',{exact:true})).toBeVisible();await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','25');
  update={...update,phase:'details',message:'Lendo detalhes: 35 de 70 processos.',progress:{stage:'details',percent:75,listed:70,processed:35,failed:0,total:70,pages:7}};
  await page.clock.runFor(5100);await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','75');
  await page.screenshot({path:'test-results/atualizacao-progresso.png'});
@@ -151,7 +148,7 @@ test('botão Atualizar dados acompanha autenticação automática, progresso, ca
  await page.clock.runFor(5100);await expect(page.getByRole('region',{name:'Andamento da atualização'}).getByText('Conferindo vínculos e ausências',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Atualizando…'})).toBeDisabled();await expect(page.getByRole('button',{name:'Cancelar atualização'})).toBeVisible();await expect(page.locator('.queue tbody tr')).toHaveCount(Math.min(20,initial.items.length));
  items=initial.items.slice(0,2);update={...update,phase:'complete',message:'Dados atualizados com sucesso.',completedAt:new Date().toISOString(),progress:{stage:'details',percent:100,listed:2,processed:2,failed:0,total:2,pages:1}};
- await page.clock.runFor(5100);await expect(page.locator('.queue tbody tr')).toHaveCount(2);await expect(page.getByText('Dados atualizados com sucesso.',{exact:true})).toBeVisible();expect(starts).toBe(2);await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','100');
+ await page.clock.runFor(5100);await expect(page.locator('.queue tbody tr')).toHaveCount(2);await page.locator('#informacoes-painel > summary').click();await expect(page.getByText('Dados atualizados com sucesso.',{exact:true})).toBeVisible();expect(starts).toBe(2);await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','100');
 });
 
 test('retoma detalhes pendentes pela aplicação sem refazer a lista',async({page,request})=>{

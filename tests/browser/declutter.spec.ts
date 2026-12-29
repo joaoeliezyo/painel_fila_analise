@@ -1,0 +1,43 @@
+import {test,expect} from '@playwright/test';
+import {Store} from '../../src/server/store.js';
+import {collect,type Source} from '../../src/collector/collector.js';
+import type {Snapshot} from '../../src/shared/domain.js';
+import {demoSource} from '../../src/collector/demo.js';
+
+test('visão principal prioriza gestão e fila; conteúdo secundário continua acessível sob demanda',async({page})=>{
+ const now=new Date('2026-12-28T15:00:00Z'),base=demoSource('normal',now),rows=(await base.page(1)).rows.slice(0,5);
+ const store=new Store(':memory:');let response:Snapshot;
+ try{const source:Source={mode:'demo',page:async number=>({number,total:5,rows,hasNext:false}),detail:row=>base.detail(row)};await collect(store,source,now);response={...store.snapshot(),serverNow:now.toISOString(),sourceMode:'real'};}finally{store.close();}
+ await page.route('**/api/queue',route=>route.fulfill({json:response}));await page.goto('/');
+ await expect(page.locator('.charts > article:visible')).toHaveCount(4);
+ await expect(page.locator('#fila tbody tr')).toHaveCount(5);
+ await expect(page.locator('#outros-processos')).toHaveCount(0);
+ await expect(page.locator('#final-de-semana')).toHaveCount(0);await expect(page.locator('#vinculados')).toHaveCount(0);
+ await expect(page.getByText('Atualizações manuais durante os testes.',{exact:false})).toHaveCount(0);
+ const information=page.locator('#informacoes-painel');
+ await expect(information).not.toHaveAttribute('open','');
+ await information.locator(':scope > summary').click();
+ await expect(information).toContainText('Indicadores de espera e gráficos contam cada principal uma vez.');
+ await information.locator(':scope > summary').click();
+ await expect(page.getByRole('heading',{name:'Processos por analista',exact:true})).toBeVisible();
+ const queue=page.locator('#fila');
+ await expect(queue.getByLabel('Faixa de espera',{exact:true})).not.toBeVisible();
+ await queue.locator('.more-filters > summary').click();
+ await queue.getByLabel('Atribuição',{exact:true}).selectOption('unassigned');await expect(queue.locator('tbody tr')).toHaveCount(1);
+ await queue.locator('.more-filters > summary').click();await expect(queue.getByRole('button',{name:'Limpar filtros'})).toBeVisible();
+ await queue.getByRole('button',{name:'Limpar filtros'}).click();await expect(queue.locator('tbody tr')).toHaveCount(5);
+ await expect(queue.getByRole('columnheader',{name:'Status',exact:true})).toHaveCount(0);
+ await expect(queue.getByRole('columnheader',{name:'Protocolado',exact:true})).toHaveCount(0);
+ const footer=page.locator('.institutional-footer');
+ await expect(footer.getByRole('heading',{name:'Nossos Sites'})).toBeVisible();
+ await expect(footer.getByRole('link',{name:'Instagram'})).toBeVisible();
+ await page.screenshot({path:'test-results/interface-enxuta-desktop.png',fullPage:true});
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:'test-results/interface-enxuta-mobile.png',fullPage:true});
+ response={...response,items:response.items.map((item,index)=>index?item:{...item,detailStatus:'review' as const,detail:null})};await page.reload();
+ const others=page.locator('#outros-processos');await expect(others).toBeVisible();await expect(others).not.toHaveAttribute('open','');
+ await expect(page.locator('#avaliacao-vinculos')).not.toBeVisible();
+ await others.locator(':scope > summary').click();await page.locator('#avaliacao-vinculos').getByRole('button',{name:'Avaliar vínculo'}).click();
+ await expect(page.getByRole('dialog')).toContainText(rows[0].protocol);
+ expect(await page.locator('main > section').last().getAttribute('id')).toBe('fila');
+});

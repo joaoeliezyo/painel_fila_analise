@@ -1,0 +1,60 @@
+body { padding-top: var(--panel-header-height,150px); }
+.institutional-header { position: fixed; inset: 0 0 auto; z-index: 50; background: #1e40af; box-shadow: 0 2px 8px #002c6926; }
+.institutional-header .header-content {
+ display: grid;
+ grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+ grid-template-areas: "branding navigation actions";
+ align-items: center;
+ gap: 12px 24px;
+ padding: 14px 32px;
+ min-height: 0;
+}
+.header-branding { grid-area: branding; display: flex; align-items: center; gap: 16px; min-width: 0; }
+.institutional-header .brand img { width: 110px; height: auto; max-width: none; display: block; }
+.institutional-header .header-title { min-width: 0; }
+.institutional-header .header-title h1 { font-size: clamp(16px,1.5vw,22px); line-height: 1.25; max-width: 260px; }
+.institutional-header .badge { display: inline-block; font-size: 11px; line-height: 16px; padding: 3px 8px; margin: 5px 0 0; }
+.institutional-header .page-navigation { grid-area: navigation; margin: 0; justify-self: center; }
+.institutional-header .page-navigation nav { justify-content: center; gap: 4px; max-width: 460px; padding: 0; }
+.institutional-header .page-navigation a { display: flex; align-items: center; gap: 4px; color: #e8efff; background: transparent; font-size: 14px; padding: 8px 10px; min-height: 36px; white-space: nowrap; }
+.institutional-header .page-navigation a span { margin: 0; }
+.institutional-header .page-navigation a.active { color: var(--primary); background: #fff; }
+.institutional-header .page-navigation a:not(.active):hover { color: #fff; background: #ffffff26; }
+.institutional-header .page-navigation a:focus-visible { outline-color: #fff; }
+.institutional-header .collection { position: relative; grid-area: actions; justify-self: end; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 8px; width: max-content; max-width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; color: #fff; }
+.institutional-header .collection > .collection-status { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+.institutional-header .collection .last-update-time { color: #d9e2ff; font-size: 12px; white-space: nowrap; }
+.institutional-header .collection-indicator { display: grid; place-items: center; width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; background: transparent; border: 0; border-radius: 50%; }
+.institutional-header .collection-indicator:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.institutional-header .collection-indicator .status { margin: 0; background: #4ade80; }
+.institutional-header .collection-indicator.problem .status { background: #f87171; }
+.institutional-header .collection-indicator.working .status,.institutional-header .collection-indicator.warning .status { background: #fbbf24; }
+.institutional-header .collection-indicator.waiting .status { background: #cbd5e1; }
+.institutional-header .collection-tooltip { position: absolute; top: 100%; right: 0; z-index: 1; padding-top: 8px; width: 320px; max-width: calc(100vw - 32px); text-align: left; }
+.institutional-header .collection-tooltip[hidden] { display: none; }
+.institutional-header .collection-tooltip > div { display: grid; gap: 6px; padding: 14px; color: white; background: #14263e; border: 1px solid #ffffff40; border-radius: 8px; box-shadow: 0 4px 16px #0003; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.institutional-header .collection-tooltip time { color: #d9e2ff; font-size: 12px; }
+.institutional-header .collection-actions { justify-content: flex-end; gap: 6px; max-width: 100%; }
+.institutional-header .collection-actions button { max-width: 100%; min-height: 32px; padding: 6px 10px; font-size: 12px; border-color: #ffffff80; background: transparent; color: white; }
+.institutional-header .collection-actions button.primary { min-height: 38px; padding: 8px 14px; font-size: 14px; color: var(--primary); background: white; border-color: white; }
+.institutional-header .collection-actions button:hover { background: #ffffff26; }
+.institutional-header .collection-actions button.primary:hover { background: #e8efff; }
+.institutional-header .collection-actions button:focus-visible { outline-color: #fff; }
+#inicio,#graficos,#fila,#outros-processos { scroll-margin-top: calc(var(--panel-header-height,150px) + 16px); }
+@media (max-width: 1199px) {
+ .institutional-header .header-content { grid-template-columns: minmax(0,1fr) minmax(220px,max-content); grid-template-areas: "branding actions" "navigation navigation"; padding: 12px 24px; }
+ .institutional-header .header-title h1 { font-size: 20px; }
+ .institutional-header .page-navigation { width: 100%; }
+ .institutional-header .page-navigation nav { max-width: none; width: 100%; }
+ .institutional-header .collection { max-width: 340px; }
+}
+@media (max-width: 620px) {
+ .institutional-header .header-content { grid-template-columns: 110px minmax(0,1fr); padding: 12px 16px; gap: 10px 12px; }
+ .header-branding { flex-direction: column; align-items: flex-start; gap: 0; }
+ .institutional-header .header-title { flex: none; }
+ .institutional-header .header-title > .eyebrow,.institutional-header .header-title > h1 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+ .institutional-header .badge { max-width: 110px; font-size: 10px; line-height: 14px; }
+ .institutional-header .page-navigation a { font-size: 12px; padding: 7px 8px; }
+ .institutional-header .collection .last-update-time { font-size: 11px; }
+ .institutional-header .collection-actions button.primary { font-size: 13px; padding: 8px 10px; }
+}

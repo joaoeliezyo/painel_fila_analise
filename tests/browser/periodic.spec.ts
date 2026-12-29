@@ -19,10 +19,11 @@ test('painel remove ausentes na primeira consulta e mostra falhas da consulta at
  let starts=0;
  await page.route('**/api/collection',route=>{starts++;return route.fulfill({status:202,json:{}});});
  await page.goto('/');
- await expect(page.getByText('Atualizações manuais durante os testes.',{exact:false})).toBeVisible();
+ await expect(page.getByText('Atualizações manuais durante os testes.',{exact:false})).toHaveCount(0);
  await expect(page.locator('#fila tbody tr')).toHaveCount(1);
  await expect(page.locator('#fila tbody')).not.toContainText(rows[1].protocol);
  await expect(page.locator('.kpi').first().locator('strong')).toHaveText('1');
+ await page.locator('#informacoes-painel > summary').click();
  const region=page.getByRole('region',{name:'Diagnóstico das coletas'});
  await region.locator('summary').click();
  await expect(region.locator('tbody tr')).toHaveCount(2);
@@ -57,6 +58,7 @@ test('avisos somem durante a atualização e voltam somente para pendências da 
  await page.clock.install({time:now});
  await page.route('**/api/queue',route=>route.fulfill({json:response}));await page.goto('/');
  await expect(page.locator('main > .notice.warning')).not.toHaveCount(0);
+ await page.locator('#informacoes-painel > summary').click();
  await expect(page.getByRole('region',{name:'Diagnóstico das coletas'})).toBeVisible();
  expect(await page.locator('main > section').last().getAttribute('id')).toBe('fila');
  await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill(response.items.find(item=>item.detailStatus==='failed')!.protocol);

@@ -69,6 +69,7 @@ test('painel conta o principal uma vez, separa avaliação e permite navegar ent
   await page.goto('/');
   await expect(page.locator('.kpi').first().locator('strong')).toHaveText('3');
   await expect(page.locator('#fila tbody tr')).toHaveCount(1);
+  await page.locator('#outros-processos > summary').click();
   await expect(page.locator('#vinculados tbody tr')).toHaveCount(1);
   await expect(page.locator('#avaliacao-vinculos tbody tr')).toHaveCount(1);
   await expect(page.locator('.stacked-bars li>div:first-child strong')).toHaveText('1');

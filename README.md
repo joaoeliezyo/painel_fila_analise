@@ -100,11 +100,15 @@ npm run collect -- recover
 
 ## Gráficos para a diretoria
 
-O painel apresenta **Persistência dos processos sem movimentação**, **Processos para distribuição ou redistribuição** e **Carga × espera por analista**, além dos gráficos de volume, faixas de espera e maiores esperas da fila principal. Selecione um analista ou uma faixa para abrir os protocolos atuais, com paginação de 20 processos e acesso aos detalhes. A distribuição permite filtrar por ato/evento; a classificação ausente aparece como “Não informado”. O KPI de maior espera também abre o protocolo correspondente.
+O cabeçalho permanece fixo no topo, com a imagem de 110 px à esquerda, navegação central e status e ações de atualização à direita. O conteúdo e os atalhos de navegação respeitam a altura do cabeçalho, inclusive em telas menores.
 
-A persistência compara o tipo e o instante da última movimentação em consultas concluídas consecutivas. Duas leituras válidas iguais confirmam uma sequência; o tempo de observação começa na primeira dessas leituras, e não na data da movimentação. Mudanças, ausências e falhas de leitura do histórico reiniciam a referência. Dados reaproveitados e leituras posteriores ao encerramento da consulta não confirmam persistência. Trocar de analista sem nova movimentação mantém a sequência. As últimas 20 consultas aparecem no gráfico, com cobertura, primeiras leituras e valores em tabela. O histórico salvo é utilizado quando permite comprovar essas condições.
+Os quatro gráficos ficam organizados em duas colunas no desktop e uma no celular: **Processos por analista**, **Carga × espera por analista**, **Distribuição do tempo de espera** e **10 processos com maior espera**. O mapa usa pontos coloridos associados aos nomes na legenda; números nos eixos representam apenas quantidade e tempo. Carga e antiguidade apoiam a distribuição, sem medir produtividade ou inferir complexidade.
 
-O mapa de carga inclui no volume os processos com espera indisponível e informa a cobertura; apenas analistas com tempo válido recebem ponto no mapa. Carga e antiguidade apoiam a redistribuição, sem medir produtividade ou inferir complexidade. As faixas de tempo não estabelecem SLA.
+Selecionar um analista no mapa, na legenda ou no gráfico de volume filtra a própria **Fila de processos**, limpa filtros anteriores e retorna à primeira página. Há uma única tabela principal, com 20 processos por página. Busca e analista ficam visíveis; faixa de espera e atribuição estão em **Mais filtros**, com indicação dos filtros ativos e ação para limpá-los. O KPI de maior espera também abre o protocolo correspondente.
+
+Explicações estão em **Como interpretar**; critérios, metadados da coleta, diagnósticos e simulações ficam em **Sobre os dados**. O progresso completo permanece visível durante uma atualização. Filas auxiliares aparecem em **Outros processos** apenas quando há protocolos, com o grupo inicialmente recolhido. A fila principal permanece na última seção.
+
+O modal separa resumo, última movimentação, última atribuição, dados do processo e dados da empresa. Cabeçalho e acesso ao SIGFÁCIL ficam visíveis enquanto o conteúdo rola; campos longos mantêm o texto completo. O rodapé institucional apresenta os contatos e links completos.
 
 ## Testes e build
 

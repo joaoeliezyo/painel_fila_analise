@@ -29,6 +29,14 @@ test('fila pagina 20 registros, filtra o conjunto completo e ajusta a página ap
  await expect(nav).toContainText('Página 1 de 1');await expect(previous).toBeDisabled();await expect(next).toBeDisabled();
  await queue.getByLabel('Buscar protocolo ou empresa').fill('');await expect(rows).toHaveCount(20);
  await next.click();await next.click();await next.click();await expect(nav).toContainText('Página 4 de 4');
+ await page.getByRole('button',{name:'Filtrar fila por Ana Demo',exact:true}).click();
+ await expect(rows).toHaveCount(14);await expect(nav).toContainText('Página 1 de 1');
+ await expect(queue.getByLabel('Analista',{exact:true})).toHaveValue('Ana Demo');
+ await queue.getByLabel('Buscar protocolo ou empresa').fill('DEMO00000001');await expect(rows).toHaveCount(1);
+ await page.getByRole('button',{name:'Filtrar fila por Ana Demo',exact:true}).click();
+ await expect(rows).toHaveCount(14);await expect(queue.getByLabel('Buscar protocolo ou empresa')).toHaveValue('');
+ await queue.getByRole('button',{name:'Limpar filtros'}).click();await expect(rows).toHaveCount(20);
+ await next.click();await next.click();await next.click();await expect(nav).toContainText('Página 4 de 4');
  response={...response,items:response.items.slice(0,2)};await page.clock.runFor(5100);
  await expect(rows).toHaveCount(2);await expect(nav).toContainText('Página 1 de 1');
  await queue.getByLabel('Buscar protocolo ou empresa').fill('sem resultados');

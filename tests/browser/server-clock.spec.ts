@@ -17,6 +17,7 @@ test('espera usa o horário do servidor mesmo com relógio local atrasado e alte
  const queue=page.locator('#fila');
  await expect(queue.locator('.wait')).toHaveText('8h 0min');
  await expect(page.locator('.kpi').filter({hasText:'Mediana da espera'}).locator('strong')).toHaveText('8h 0min');
+ await queue.locator('.more-filters > summary').click();
  await queue.getByLabel('Faixa de espera').selectOption('Indisponível');await expect(queue.locator('tbody tr')).toHaveCount(0);
  await queue.getByLabel('Faixa de espera').selectOption('Até 12h');await expect(queue.locator('tbody tr')).toHaveCount(1);
  // While the API is unreachable, a computer clock adjustment must not change elapsed waiting time.
