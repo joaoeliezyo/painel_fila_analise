@@ -1,3 +1,4 @@
+import {advancePersistence,type PersistenceState,type QueuePersistence} from '../shared/management.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { connectionConfig, type Profile } from '../collector/config.js';
@@ -162,10 +163,15 @@ export class Store {
     }) : []);
     const timezone = process.env.TIMEZONE || 'America/Fortaleza';
     let previousItems: QueueItem[] = [];
+    let observations:PersistenceState=new Map();
+    const persistence:QueuePersistence={points:[],current:[]};
     const history = (this.db.prepare("SELECT * FROM runs WHERE status='complete' ORDER BY id").all() as unknown as Run[]).map(r => {
       const at = Date.parse(r.completedAt!);
-      const historicalItems = resolveQueueLinks(this.db.prepare('SELECT listing,detail,detailStatus,identityReview FROM items WHERE runId=? AND notObservedCount=0').all(r.id).map(row => ({ ...JSON.parse(String(row.listing)), detail: row.detail ? JSON.parse(String(row.detail)) : null, detailStatus: row.detailStatus, identityReview: row.identityReview ? JSON.parse(String(row.identityReview)) : null }) as QueueItem));
-      const mainProtocols = new Set(splitQueue(historicalItems, at, timezone).mainItems.map(item => item.protocol));
+      const historicalItems = resolveQueueLinks(this.db.prepare('SELECT listing,detail,detailStatus,identityReview,detailReadAt,historyReadAt,reused FROM items WHERE runId=? AND notObservedCount=0').all(r.id).map(row => ({ ...JSON.parse(String(row.listing)), detail: row.detail ? JSON.parse(String(row.detail)) : null, detailStatus: row.detailStatus, detailReadAt:row.detailReadAt, historyReadAt:row.historyReadAt, reused:Boolean(row.reused), identityReview: row.identityReview ? JSON.parse(String(row.identityReview)) : null }) as QueueItem));
+      const mainItems=splitQueue(historicalItems,at,timezone).mainItems;
+      const tracked=advancePersistence(observations,r,mainItems,timezone);
+      observations=tracked.state;persistence.points.push(tracked.point);persistence.current=tracked.records;
+      const mainProtocols = new Set(mainItems.map(item => item.protocol));
       // Exits are classified using the previous list, at the time the exit was observed.
       const previousMain = new Set(splitQueue(previousItems, at, timezone).mainItems.map(item => item.protocol));
       const events = this.db.prepare('SELECT protocol,kind,beforeValue AS before,afterValue AS after FROM events WHERE runId=?').all(r.id) as unknown as QueueEvent[];
@@ -175,7 +181,7 @@ export class Store {
     const raw = process.env.WAIT_LIMIT_HOURS;
     const limit = raw?.trim() ? Number(raw) : null;
     const diagnostics = latestAttempt ? this.db.prepare('SELECT * FROM collection_issues WHERE runId=? ORDER BY id').all(latestAttempt.id).map(row => ({...row,resolved:Boolean(row.resolved)})) as unknown as CollectionIssue[] : [];
-    return { diagnostics, collecting: Boolean(this.db.prepare('SELECT 1 FROM collector_lock').get()), run: run || null, latestAttempt: latestAttempt || null, items, history, timezone: process.env.TIMEZONE || 'America/Fortaleza', waitLimitHours: limit !== null && Number.isFinite(limit) && limit >= 0 ? limit : null, serverNow: new Date().toISOString() };
+    return { persistence, diagnostics, collecting: Boolean(this.db.prepare('SELECT 1 FROM collector_lock').get()), run: run || null, latestAttempt: latestAttempt || null, items, history, timezone: process.env.TIMEZONE || 'America/Fortaleza', waitLimitHours: limit !== null && Number.isFinite(limit) && limit >= 0 ? limit : null, serverNow: new Date().toISOString() };
   }
   close() { this.db.close(); }
 }

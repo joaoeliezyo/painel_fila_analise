@@ -103,7 +103,7 @@ test('conferência independente usa o nome visível quando HTML contém espaços
  const result=await inspectSingle(page);expect(result.matches).toBe(true);expect(result.assignment?.name).toBe('Analista Antigo Demo');
 });
 
-test('novo design: logos, seis gráficos e movimentos entre coletas completas',async({page,request})=>{
+test('novo design: logos, seis gráficos e persistência entre coletas completas',async({page,request})=>{
  await simulate(request);await simulate(request,'changes');await page.goto('/');
  await expect(page.locator('.charts article')).toHaveCount(6);
  const headerLogo=page.locator('.institutional-header img');const footerLogo=page.locator('.institutional-footer img');
@@ -113,9 +113,10 @@ test('novo design: logos, seis gráficos e movimentos entre coletas completas',a
  const snapshot=await(await request.get('/api/queue')).json();
  const volumeSum=await page.locator('.stacked-bars li>div:first-child strong').allTextContents();
  expect(volumeSum.reduce((sum,v)=>sum+Number(v),0)).toBe(snapshot.items.length);
- const last=snapshot.history.at(-1);const finalInterval=page.locator('.flow-group').last();
- const counts=await finalInterval.locator('strong').allTextContents();
- expect(counts.map(Number)).toEqual(['entry','return','exit'].map(kind=>last.mainEvents.filter((e:{kind:string})=>e.kind===kind).length));
+ const latest=snapshot.persistence.points.at(-1);
+ await expect(page.locator('.persistence-summary')).toContainText(`${latest.confirmed} processos sem mudança observada`);
+ await page.getByText('Consultar comparações entre consultas',{exact:true}).click();
+ await expect(page.locator('.persistence-values tbody tr')).toHaveCount(Math.min(20,snapshot.persistence.points.length));
  await page.locator('.chart-process').first().click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Fechar detalhes'}).click();
  await expect(page.locator('.institutional-footer').getByRole('heading',{name:'Nossos Sites'})).toBeVisible();
  await expect(page.locator('.institutional-footer').getByRole('link',{name:'Instagram'})).toHaveAttribute('href','https://www.instagram.com/jucepidigital/');
@@ -142,15 +143,15 @@ test('botão Atualizar dados acompanha autenticação automática, progresso, ca
  await expect(page.getByRole('button',{name:'Atualizando…'})).toBeDisabled();
  await page.getByRole('button',{name:'Cancelar atualização'}).click();await expect(page.getByText('Atualização cancelada. Os dados válidos foram preservados.',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Atualizar dados',exact:true}).click();
- update={...update,phase:'listing',message:'Lendo as páginas da fila.',progress:{stage:'listing',percent:25,listed:35,processed:0,failed:0,total:70,pages:4}};await expect(page.getByText('Lendo as páginas da fila.',{exact:true})).toBeVisible();await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','25');
+ update={...update,phase:'listing',message:'Lendo as páginas da fila.',progress:{stage:'listing',percent:25,listed:35,processed:0,failed:0,total:70,pages:4}};await page.clock.runFor(5100);await expect(page.getByText('Lendo as páginas da fila.',{exact:true})).toBeVisible();await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','25');
  update={...update,phase:'details',message:'Lendo detalhes: 35 de 70 processos.',progress:{stage:'details',percent:75,listed:70,processed:35,failed:0,total:70,pages:7}};
- await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','75');
+ await page.clock.runFor(5100);await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','75');
  await page.screenshot({path:'test-results/atualizacao-progresso.png'});
  update={...update,phase:'reconciling',message:'Conferindo entradas, saídas e responsáveis antes de publicar a fila…',progress:{stage:'reconciling',percent:99,listed:70,processed:70,failed:0,total:70,pages:7}};
- await expect(page.getByRole('region',{name:'Andamento da atualização'}).getByText('Conferindo vínculos e ausências',{exact:true})).toBeVisible();
+ await page.clock.runFor(5100);await expect(page.getByRole('region',{name:'Andamento da atualização'}).getByText('Conferindo vínculos e ausências',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Atualizando…'})).toBeDisabled();await expect(page.getByRole('button',{name:'Cancelar atualização'})).toBeVisible();await expect(page.locator('.queue tbody tr')).toHaveCount(Math.min(20,initial.items.length));
  items=initial.items.slice(0,2);update={...update,phase:'complete',message:'Dados atualizados com sucesso.',completedAt:new Date().toISOString(),progress:{stage:'details',percent:100,listed:2,processed:2,failed:0,total:2,pages:1}};
- await expect(page.locator('.queue tbody tr')).toHaveCount(2);await expect(page.getByText('Dados atualizados com sucesso.',{exact:true})).toBeVisible();expect(starts).toBe(2);await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','100');
+ await page.clock.runFor(5100);await expect(page.locator('.queue tbody tr')).toHaveCount(2);await expect(page.getByText('Dados atualizados com sucesso.',{exact:true})).toBeVisible();expect(starts).toBe(2);await expect(page.getByRole('progressbar',{name:'Progresso da extração'})).toHaveAttribute('value','100');
 });
 
 test('retoma detalhes pendentes pela aplicação sem refazer a lista',async({page,request})=>{

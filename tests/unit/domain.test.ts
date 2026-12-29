@@ -117,3 +117,18 @@ test('faixas de espera separam 12h e mantêm limites sem sobreposição',()=>{
  const cases:[number|null,string][]=[[0,'Até 12h'],[11.999,'Até 12h'],[12,'12 a 24h'],[23.999,'12 a 24h'],[24,'24 a 48h'],[47.999,'24 a 48h'],[48,'48 a 72h'],[71.999,'48 a 72h'],[72,'72h ou mais'],[100,'72h ou mais'],[null,'Indisponível']];
  for(const [hours,band] of cases)assert.equal(waitBand(hours),band);
 });
+
+test('reutilização do calendário mantém fusos distintos, mudanças na movimentação e avanço da espera',async()=>{
+ const i=await item();i.detail!.lastMovement={type:'Conferido em',timestamp:'04/12/2026 13:00:00',instant:'2026-12-04T16:00:00Z'};
+ const monday=Date.parse('2026-12-07T12:00:00Z');
+ for(let repeat=0;repeat<3;repeat++){
+  assert.equal(waitHours(i,monday,'America/Fortaleza'),68);
+  assert.equal(waitHours(i,monday,'UTC'),4);
+ }
+ assert.equal(waitHours(i,monday+3600000,'America/Fortaleza'),69);
+ i.detail!.lastMovement.instant='2026-12-04T18:00:00Z';
+ assert.equal(waitHours(i,monday,'America/Fortaleza'),1);
+ i.detail!.lastMovement.instant='2026-12-07T13:00:00Z';
+ assert.equal(waitHours(i,monday,'America/Fortaleza'),null);
+ assert.equal(waitHours(i,monday+7200000,'America/Fortaleza'),1);
+});

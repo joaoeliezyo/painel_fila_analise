@@ -98,6 +98,14 @@ Cada operação reserva a coleta desde a preparação da autenticação. Ao rein
 npm run collect -- recover
 ```
 
+## Gráficos para a diretoria
+
+O painel apresenta **Persistência dos processos sem movimentação**, **Processos para distribuição ou redistribuição** e **Carga × espera por analista**, além dos gráficos de volume, faixas de espera e maiores esperas da fila principal. Selecione um analista ou uma faixa para abrir os protocolos atuais, com paginação de 20 processos e acesso aos detalhes. A distribuição permite filtrar por ato/evento; a classificação ausente aparece como “Não informado”. O KPI de maior espera também abre o protocolo correspondente.
+
+A persistência compara o tipo e o instante da última movimentação em consultas concluídas consecutivas. Duas leituras válidas iguais confirmam uma sequência; o tempo de observação começa na primeira dessas leituras, e não na data da movimentação. Mudanças, ausências e falhas de leitura do histórico reiniciam a referência. Dados reaproveitados e leituras posteriores ao encerramento da consulta não confirmam persistência. Trocar de analista sem nova movimentação mantém a sequência. As últimas 20 consultas aparecem no gráfico, com cobertura, primeiras leituras e valores em tabela. O histórico salvo é utilizado quando permite comprovar essas condições.
+
+O mapa de carga inclui no volume os processos com espera indisponível e informa a cobertura; apenas analistas com tempo válido recebem ponto no mapa. Carga e antiguidade apoiam a redistribuição, sem medir produtividade ou inferir complexidade. As faixas de tempo não estabelecem SLA.
+
 ## Testes e build
 
 ```bash

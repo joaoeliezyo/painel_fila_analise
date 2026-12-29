@@ -26,7 +26,7 @@ test('final de semana: lista separada, indicadores, filtros, detalhes e passagem
  await expect(kpis.locator('.kpi').filter({hasText:'Mediana da espera'}).locator('strong')).toHaveText('22h 30min');
  await expect(page.locator('.stacked-bars')).not.toContainText('Analista exclusivo do fim de semana');
  await expect(page.locator('.top-waits')).not.toContainText(items[1].protocol);
- await expect(page.locator('.history-list')).toContainText('2 processos');
+ await expect(page.getByRole('article',{name:'Persistência dos processos sem movimentação'})).toContainText('Disponível com o histórico de leituras dos processos.');
  await main.getByLabel('Buscar protocolo ou empresa').fill('inexistente');
  await expect(main.locator('tbody tr')).toHaveCount(0);
  await expect(weekend.locator('tbody tr')).toHaveCount(1);

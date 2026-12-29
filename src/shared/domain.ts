@@ -1,3 +1,4 @@
+import type {QueuePersistence} from './management.js';
 export const QUEUE_STATUS = 'Aguardando Análise Singular';
 export const UNASSIGNED = 'Sem analista atribuído';
 export type Fields = Record<string, string>;
@@ -58,7 +59,26 @@ export interface UpdateState {
   completedAt: string | null;
   progress?: ExtractionProgress;
 }
-export interface Snapshot { diagnostics?: CollectionIssue[]; sourceMode?: 'demo' | 'real'; update?: UpdateState; collecting: boolean; run: Run | null; latestAttempt: Run | null; items: QueueItem[]; history: (Run & { events: QueueEvent[]; mainTotal?: number; mainEvents?: QueueEvent[] })[]; timezone: string; waitLimitHours: number | null; serverNow: string }
+export interface Snapshot { persistence?: QueuePersistence; diagnostics?: CollectionIssue[]; sourceMode?: 'demo' | 'real'; update?: UpdateState; collecting: boolean; run: Run | null; latestAttempt: Run | null; items: QueueItem[]; history: (Run & { events: QueueEvent[]; mainTotal?: number; mainEvents?: QueueEvent[] })[]; timezone: string; waitLimitHours: number | null; serverNow: string }
+
+// Calendar conversion depends on the movement and zone, not on the ticking clock.
+// Bounded caches avoid recreating formatters in sorting, filtering and chart renders.
+const calendarFormatters=new Map<string,Intl.DateTimeFormat>();
+const waitingStarts=new Map<string,number>();
+function calendarFormatter(timezone:string){
+  let formatter=calendarFormatters.get(timezone);
+  if(!formatter){
+    formatter=new Intl.DateTimeFormat('en-GB',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+    if(calendarFormatters.size>=16)calendarFormatters.delete(calendarFormatters.keys().next().value!);
+    calendarFormatters.set(timezone,formatter);
+  }
+  return formatter;
+}
+function rememberWaitingStart(key:string,instant:number){
+  if(waitingStarts.size>=2048)waitingStarts.delete(waitingStarts.keys().next().value!);
+  waitingStarts.set(key,instant);
+  return instant;
+}
 
 // Resolve wall-clock timestamps in the configured IANA zone, rejecting rollover dates.
 export function parseTimestamp(value: string, timezone = 'America/Fortaleza'): string | null {
@@ -67,7 +87,7 @@ export function parseTimestamp(value: string, timezone = 'America/Fortaleza'): s
   const [, d, mo, y, h, mi, s] = m.map(Number);
   const wall = Date.UTC(y, mo - 1, d, h, mi, s);
   if (!Number.isFinite(wall)) return null;
-  const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const fmt = calendarFormatter(timezone);
   let instant = wall;
   for (let i = 0; i < 3; i++) {
     const p = Object.fromEntries(fmt.formatToParts(instant).map(p => [p.type, p.value]));
@@ -79,16 +99,19 @@ export function parseTimestamp(value: string, timezone = 'America/Fortaleza'): s
 export function analyst(item: Listing) { return item.analyst.trim() || UNASSIGNED; }
 export function divergent(item: QueueItem) { const other = item.detail?.lastAssignment?.name.trim(); return Boolean(item.analyst.trim() && other && item.analyst.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR') !== other.replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')); }
 function waitStart(instant: number, timezone: string): number {
-  const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const key=`${timezone}|${instant}`;
+  const cached=waitingStarts.get(key);
+  if(cached!==undefined)return cached;
+  const fmt = calendarFormatter(timezone);
   const p = Object.fromEntries(fmt.formatToParts(instant).map(p => [p.type, +p.value]));
   const date = new Date(Date.UTC(p.year, p.month - 1, p.day));
   const day = date.getUTCDay();
   const seconds = p.hour * 3600 + p.minute * 60 + p.second;
   // Only postpone entries in this interval; earlier entries keep counting normally.
-  if (!(day === 5 && seconds > 13 * 3600 + 30 * 60 || day === 6 || day === 0 || day === 1 && seconds < 8 * 3600)) return instant;
+  if (!(day === 5 && seconds > 13 * 3600 + 30 * 60 || day === 6 || day === 0 || day === 1 && seconds < 8 * 3600)) return rememberWaitingStart(key,instant);
   date.setUTCDate(date.getUTCDate() + (8 - day) % 7);
   const monday = `${String(date.getUTCDate()).padStart(2, '0')}/${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()} 08:00:00`;
-  return Date.parse(parseTimestamp(monday, timezone)!);
+  return rememberWaitingStart(key,Date.parse(parseTimestamp(monday, timezone)!));
 }
 function movementInstant(item: QueueItem, now: number, timezone: string): number | null {
   const movement = item.detail?.lastMovement;
