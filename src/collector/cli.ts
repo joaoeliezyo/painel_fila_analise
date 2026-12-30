@@ -12,8 +12,9 @@ const protocol = explicitMode ? third : second;
 if (mode === 'real' && arg !== undefined && !['--retry', '--verify'].includes(arg) || arg === '--retry' && !protocol) {
   console.error('Uso: npm run collect -- [--retry PROTOCOLO | --verify] | demo [cenário] | recover'); process.exitCode=1;
 } else {
-  const config = connectionConfig(mode === 'recover' ? 'real' : mode as Profile);
+  let config = connectionConfig(mode === 'recover' ? 'real' : mode as Profile);
   const store = new Store(config.databasePath);
+  config=connectionConfig(config.profile,process.env,store.panelSettings);
   try {
     if (mode === 'recover') {
       const run = store.snapshot().latestAttempt;

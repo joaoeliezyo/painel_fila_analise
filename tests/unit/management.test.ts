@@ -12,7 +12,7 @@ test('persistência começa na comparação entre leituras, e não na idade da m
  const initial=advancePersistence(new Map(),run(1,first),[item()], 'America/Fortaleza');
  assert.equal(initial.point.confirmed,0);assert.equal(initial.point.baseline,1);assert.deepEqual(initial.point.bands,[0,0,0,0,0]);
  const next=advancePersistence(initial.state,run(2,second),[{...item(second),analyst:'Bruno'}],'America/Fortaleza');
- assert.equal(next.point.confirmed,1);assert.deepEqual(next.point.bands,[0,1,0,0,0]);
+ assert.equal(next.point.confirmed,1);assert.deepEqual(next.point.bands,[1,0,0,0,0]);
  assert.deepEqual(next.records,[{protocol:'DEMO00000001',unchangedSince:first,observations:2}]);
  const changed=item(second);changed.detail!.lastMovement={type:'Recebido em',timestamp:'28/12/2026 20:00:00'};
  const after=advancePersistence(next.state,run(3,second),[changed],'America/Fortaleza');

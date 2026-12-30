@@ -1,4 +1,5 @@
-import {BANDS,UNASSIGNED,analyst,metrics,parseTimestamp,waitBand,waitHours,type QueueItem,type Run} from './domain.js';
+import {DEFAULT_CALENDAR,type WorkCalendar} from './calendar.js';
+import {workingHoursBetween,BANDS,UNASSIGNED,analyst,metrics,parseTimestamp,waitBand,waitHours,type QueueItem,type Run} from './domain.js';
 
 export interface PersistenceRecord {protocol:string;unchangedSince:string;observations:number}
 export interface PersistencePoint {runId:number;at:string;bands:number[];confirmed:number;baseline:number;unavailable:number}
@@ -7,7 +8,7 @@ interface MovementObservation {signature:string;since:string;observations:number
 export type PersistenceState=Map<string,MovementObservation>;
 
 // Only a fresh history read within this completed collection can confirm continuity.
-export function advancePersistence(previous:PersistenceState,run:Run,items:QueueItem[],timezone:string){
+export function advancePersistence(previous:PersistenceState,run:Run,items:QueueItem[],timezone:string,calendar:WorkCalendar=DEFAULT_CALENDAR){
  const state:PersistenceState=new Map();const records:PersistenceRecord[]=[];
  const point:PersistencePoint={runId:run.id,at:run.completedAt!,bands:[0,0,0,0,0],confirmed:0,baseline:0,unavailable:0};
  const end=Date.parse(run.completedAt!),start=Date.parse(run.startedAt);
@@ -16,7 +17,7 @@ export function advancePersistence(previous:PersistenceState,run:Run,items:Queue
   const readAt=history?.readAt??item.historyReadAt??(!history?item.detailReadAt:null);
   const read=readAt?Date.parse(readAt):NaN;
   const movement=item.detail?.lastMovement;
-  if(!movement||item.reused||!['read','partial'].includes(item.detailStatus)||history?.state==='failed'||history?.reused||!Number.isFinite(read)||read<start||read>end||waitHours(item,end,timezone)===null){point.unavailable++;continue;}
+  if(!movement||item.reused||!['read','partial'].includes(item.detailStatus)||history?.state==='failed'||history?.reused||!Number.isFinite(read)||read<start||read>end||waitHours(item,end,timezone,calendar)===null){point.unavailable++;continue;}
   const instant=movement.instant!==undefined?movement.instant:parseTimestamp(movement.timestamp,movement.timezone||timezone);
   const type=movement.type.normalize('NFKC').replace(/:\s*$/,'').replace(/\s+/g,' ').trim().toLocaleLowerCase('pt-BR');
   const signature=JSON.stringify([type,new Date(instant!).toISOString()]);
@@ -26,16 +27,16 @@ export function advancePersistence(previous:PersistenceState,run:Run,items:Queue
   state.set(item.protocol,observation);
   if(observation.observations<2){point.baseline++;continue;}
   point.confirmed++;
-  const band=BANDS.indexOf(waitBand(Math.max(0,(end-Date.parse(observation.since))/3600000)));
+  const band=BANDS.indexOf(waitBand(workingHoursBetween(Date.parse(observation.since),end,timezone,calendar)));
   point.bands[band]++;
   records.push({protocol:item.protocol,unchangedSince:observation.since,observations:observation.observations});
  }
  return {state,point,records};
 }
 
-export function workloadGroups(items:QueueItem[],now:number,timezone:string){
+export function workloadGroups(items:QueueItem[],now:number,timezone:string,calendar:WorkCalendar=DEFAULT_CALENDAR){
  const groups=new Map<string,QueueItem[]>();
  for(const item of items){const name=analyst(item);const group=groups.get(name)||[];group.push(item);groups.set(name,group);}
- return [...groups].map(([name,rows])=>({name,items:rows,...metrics(rows,now,timezone,null),bands:BANDS.map(band=>rows.filter(item=>waitBand(waitHours(item,now,timezone))===band).length)}))
+ return [...groups].map(([name,rows])=>({name,items:rows,...metrics(rows,now,timezone,null,calendar),bands:BANDS.map(band=>rows.filter(item=>waitBand(waitHours(item,now,timezone,calendar))===band).length)}))
   .sort((a,b)=>a.name===UNASSIGNED?-1:b.name===UNASSIGNED?1:b.total-a.total||a.name.localeCompare(b.name,'pt-BR'));
 }

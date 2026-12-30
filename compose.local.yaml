@@ -6,6 +6,12 @@ services:
       context: .
     volumes:
       - type: bind
+        source: ./config/painel.json
+        target: /app/config/painel.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ./data
         target: /app/data
         bind:

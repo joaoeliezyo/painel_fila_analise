@@ -10,7 +10,7 @@ body { padding-top: var(--panel-header-height,150px); }
  min-height: 0;
 }
 .header-branding { grid-area: branding; display: flex; align-items: center; gap: 16px; min-width: 0; }
-.institutional-header .brand img { width: 110px; height: auto; max-width: none; display: block; }
+.institutional-header .brand img { width: 60px; height: auto; max-width: none; display: block; }
 .institutional-header .header-title { min-width: 0; }
 .institutional-header .header-title h1 { font-size: clamp(16px,1.5vw,22px); line-height: 1.25; max-width: 260px; }
 .institutional-header .badge { display: inline-block; font-size: 11px; line-height: 16px; padding: 3px 8px; margin: 5px 0 0; }

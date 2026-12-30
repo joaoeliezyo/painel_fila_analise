@@ -41,9 +41,10 @@ export function App() {
     catch(e){setNotice(e instanceof Error?e.message:'Operação não concluída');} finally {setBusy(false);}
   }
   const items=snapshot?.items||[]; const timezone=snapshot?.timezone||'America/Fortaleza';
-  const { mainItems, weekendItems, linkedItems, reviewItems }=splitQueue(items,now,timezone);
-  const stats=metrics(mainItems,now,timezone,snapshot?.waitLimitHours??null);
-  const oldest=mainItems.filter(item=>waitHours(item,now,timezone)!==null).sort((a,b)=>waitHours(b,now,timezone)!-waitHours(a,now,timezone)!||a.protocol.localeCompare(b.protocol))[0];
+  const calendar=snapshot?.calendar;
+  const { mainItems, weekendItems, linkedItems, reviewItems }=splitQueue(items,now,timezone,calendar);
+  const stats=metrics(mainItems,now,timezone,snapshot?.waitLimitHours??null,calendar);
+  const oldest=mainItems.filter(item=>waitHours(item,now,timezone,calendar)!==null).sort((a,b)=>waitHours(b,now,timezone,calendar)!-waitHours(a,now,timezone,calendar)!||a.protocol.localeCompare(b.protocol))[0];
   const current=items.find(i=>i.protocol===selected);
   const stale=snapshot?.run?.completedAt && now-Date.parse(snapshot.run.completedAt)>3*3600000;
   const update=snapshot?.update;
@@ -74,7 +75,7 @@ export function App() {
     <div className="page-navigation"><nav aria-label="Navegação">
       <a className={activeNav==='inicio'?'active':undefined} aria-current={activeNav==='inicio'?'location':undefined} href="#inicio" onClick={()=>setActiveNav('inicio')}>Visão geral</a>
       {mainItems.length>0&&<a className={activeNav==='graficos'?'active':undefined} aria-current={activeNav==='graficos'?'location':undefined} href="#graficos" onClick={()=>setActiveNav('graficos')}>Gráficos</a>}
-      <a className={activeNav==='fila'?'active':undefined} aria-current={activeNav==='fila'?'location':undefined} href="#fila" onClick={()=>setActiveNav('fila')}>Fila de processos <span>{snapshot?.run?stats.total:'—'}</span></a>
+      <a className={activeNav==='fila'?'active':undefined} aria-current={activeNav==='fila'?'location':undefined} href="#fila" onClick={()=>setActiveNav('fila')}>Fila de processos</a>
       {otherCount>0&&<a className={activeNav==='outros-processos'?'active':undefined} aria-current={activeNav==='outros-processos'?'location':undefined} href="#outros-processos" onClick={()=>{setActiveNav('outros-processos');revealOthers();}}>Outros processos <span>{otherCount}</span></a>}
     </nav></div>
     <section className="collection" aria-label="Estado da coleta">
@@ -106,19 +107,20 @@ export function App() {
     <details id="informacoes-painel" className="panel-information"><summary>Sobre os dados{stats.total>stats.coverage&&<span> · {stats.total-stats.coverage} sem tempo de espera</span>}</summary><div className="information-content">
       <dl className="collection-metadata"><dt>Fonte</dt><dd>{demo?'Demonstração':'SIGFÁCIL'}</dd><dt>Páginas lidas</dt><dd>{snapshot?.run?.pages??'—'}</dd><dt>Protocolos observados</dt><dd>{snapshot?.run?.total??'—'}</dd><dt>Fuso horário</dt><dd>{timezone}</dd></dl>
       <p>Filtro da consulta: Aguardando Análise Singular · Protocolado: Sim.</p>
+      <p>O tempo de espera considera apenas as horas de expediente, os dias da semana e os feriados configurados.</p>
       <p>Cobertura de espera: {stats.coverage} de {stats.total} processos da fila principal. Sem limite configurado, nenhum SLA é presumido.</p>
-      <p>Indicadores de espera e gráficos contam cada principal uma vez. Vinculados, casos em avaliação de vínculos e processos de final de semana ficam fora desses totais.</p>
+      <p>Indicadores de espera e gráficos contam cada principal uma vez. Vinculados, casos em avaliação de vínculos e processos aguardando o primeiro expediente ficam fora desses totais.</p>
       {!collecting&&<CollectionDiagnostics issues={(snapshot?.diagnostics||[]).filter(issue=>issue.runId===snapshot?.latestAttempt?.id&&!issue.resolved)} timezone={timezone}/>}
       {!collecting&&<UpdateProgress state={update}/>}
       {demo&&<div className="demo-controls"><label htmlFor="scenario">Simulação</label><select id="scenario" value={scenario} onChange={e=>setScenario(e.target.value)}><option value="normal">70 processos · 7 páginas</option><option value="changes">Entradas, saídas e troca de analista</option><option value="return">Retorno à lista inicial</option><option value="detail-error">Falha em alguns detalhes</option><option value="pagination-error">Falha na página 3</option><option value="expired">Sessão expirada</option><option value="repeated">Página repetida</option><option value="empty">Fila vazia confirmada</option></select><button className="primary" onClick={()=>void action('/api/demo',{scenario})} disabled={!!collecting||!!error}>Executar simulação</button></div>}
     </div></details>
     {mainItems.length>0&&<QueueCharts snapshot={snapshot} now={now} timezone={timezone} select={setSelected} onAnalystSelect={selectAnalyst}/>}
     {otherCount>0&&<details id="outros-processos" className="secondary-queues" ref={othersRef}><summary>Outros processos <span>{otherCount}</span></summary><div className="secondary-queue-content">
-      {weekendItems.length>0&&<QueueList pageSize={20} id="final-de-semana" title="Processos de final de semana" description="A espera começa às 8h de segunda-feira." items={weekendItems} now={now} timezone={timezone} select={setSelected} emptyMessage="Nenhum processo de final de semana."/>}
-      {linkedItems.length>0&&<QueueList pageSize={20} id="vinculados" title="Processos vinculados" description="Análise conjunta com o principal." items={linkedItems} now={now} timezone={timezone} select={setSelected} emptyMessage="Nenhum processo vinculado confirmado."/>}
-      {reviewItems.length>0&&<QueueList pageSize={20} id="avaliacao-vinculos" title="Avaliação de vínculos" description="Protocolos que precisam de conferência do vínculo." items={reviewItems} now={now} timezone={timezone} select={setSelected} emptyMessage="Nenhum vínculo pendente de avaliação."/>}
+      {weekendItems.length>0&&<QueueList calendar={calendar} pageSize={20} id="final-de-semana" title="Processos aguardando expediente" description="A espera começa no próximo expediente do calendário configurado." items={weekendItems} now={now} timezone={timezone} select={setSelected} emptyMessage="Nenhum processo aguardando expediente."/>}
+      {linkedItems.length>0&&<QueueList calendar={calendar} pageSize={20} id="vinculados" title="Processos vinculados" description="Análise conjunta com o principal." items={linkedItems} now={now} timezone={timezone} select={setSelected} emptyMessage="Nenhum processo vinculado confirmado."/>}
+      {reviewItems.length>0&&<QueueList calendar={calendar} pageSize={20} id="avaliacao-vinculos" title="Avaliação de vínculos" description="Protocolos que precisam de conferência do vínculo." items={reviewItems} now={now} timezone={timezone} select={setSelected} emptyMessage="Nenhum vínculo pendente de avaliação."/>}
     </div></details>}
-    <QueueList analystSelection={analystSelection} pageSize={20} id="fila" title="Fila de processos" description="Maior tempo de espera primeiro" items={mainItems} now={now} timezone={timezone} select={setSelected} emptyMessage={snapshot?.run?items.length?'Nenhum processo na fila principal.':'Fila vazia confirmada pela última coleta completa.':'Nenhuma lista válida disponível.'}/>
+    <QueueList calendar={calendar} analystSelection={analystSelection} pageSize={20} id="fila" title="Fila de processos" description="Maior tempo de espera primeiro" items={mainItems} now={now} timezone={timezone} select={setSelected} emptyMessage={snapshot?.run?items.length?'Nenhum processo na fila principal.':'Fila vazia confirmada pela última coleta completa.':'Nenhuma lista válida disponível.'}/>
   </main><Footer/>
   {current&&<DetailDialog warningsVisible={!collecting&&latestPublished} key={current.protocol} item={current} timezone={timezone} select={setSelected} close={()=>setSelected(null)} retry={protocol=>void action(`/api/retry/${encodeURIComponent(protocol)}`,{})}/>}</>;
 }

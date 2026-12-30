@@ -61,7 +61,7 @@ export async function openCollectionSession(config: ConnectionConfig, options: S
       await page.locator(selectors.search.status).waitFor({ state: 'visible' });
       if (new URL(page.url()).origin !== config.origin || !await page.locator(selectors.search.submit).isVisible() || !await page.locator(selectors.search.filed).isVisible()) throw new Error('Não autenticado');
     } catch {
-      check();throw new SessionError('Autenticação não concluída. Verifique usuário e senha no arquivo local; o site também pode exigir uma validação adicional.');
+      check();throw new SessionError('Autenticação não concluída. Verifique usuário e senha em /dados-config; o site também pode exigir uma validação adicional.');
     }
     onPhase('listing');
     const source = await browserSource(context, page, config, selectors);

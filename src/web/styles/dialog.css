@@ -39,8 +39,8 @@ dialog::backdrop { background: #002c6999; backdrop-filter: blur(3px); }
 .detail-read-times { margin-top: 18px; font-size: 13px; color: var(--muted); }
 .detail-read-times summary { font-size: 13px; }
 .linked-protocols { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 18px; }
-.dialog-actions { padding: 14px 26px; border-top: 1px solid var(--border); background: white; flex-shrink: 0; }
-.text-link { font-size: 15px; }
+.sigfacil-button { display: inline-flex; align-items: center; justify-content: center; margin-top: 12px; min-height: 44px; padding: .65rem 1rem; border: 1px solid var(--blue); border-radius: 8px; background: var(--blue); color: white; font-size: 15px; font-weight: 600; text-align: center; text-decoration: none; }
+.sigfacil-button:hover { background: var(--primary); border-color: var(--primary); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 760px) {
  .detail-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -52,5 +52,4 @@ dialog::backdrop { background: #002c6999; backdrop-filter: blur(3px); }
  .detail-body { padding: 16px; }
  .detail-section { padding: 14px; }
  .detail-section .fields { grid-template-columns: minmax(0,1fr); }
- .dialog-actions { padding: 14px 16px; }
 }

@@ -14,7 +14,7 @@ export function DetailDialog({item,close,retry,timezone,select,warningsVisible=t
  const dialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{dialog.current?.showModal();},[]);
  return <dialog ref={dialog} className="process-dialog" onCancel={close} onClick={event=>{if(event.target===dialog.current)close();}} aria-labelledby="detail-title">
-  <header className="dialog-head"><div><span className="eyebrow">Detalhes do processo</span><h2 id="detail-title">{item.protocol}</h2><p className="dialog-company">{item.company}</p></div><button onClick={close} aria-label="Fechar detalhes">Fechar</button></header>
+  <header className="dialog-head"><div><span className="eyebrow">Detalhes do processo</span><h2 id="detail-title">{item.protocol}</h2><p className="dialog-company">{item.company}</p><a className="sigfacil-button" href={item.url} target="_blank" rel="noopener noreferrer">Abrir protocolo no SIGFÁCIL</a></div><button onClick={close} aria-label="Fechar detalhes">Fechar</button></header>
   <div className="detail-body">
    <dl className="detail-summary"><div><dt>Responsável da listagem: </dt><dd>{analyst(item)}</dd></div><div><dt>Status</dt><dd>{item.status}</dd></div><div><dt>Protocolado em</dt><dd>{item.filedAt}</dd></div></dl>
    <div className="detail-alerts">
@@ -38,6 +38,5 @@ export function DetailDialog({item,close,retry,timezone,select,warningsVisible=t
     <details className="detail-read-times"><summary>Datas da leitura</summary><p>{!item.detailReadAt?<>Dados fixos pendentes de validação. Histórico lido em {formatDateTime(item.historyReadAt,timezone)}.</>:item.historyReadAt&&item.historyReadAt!==item.detailReadAt?<>Dados fixos lidos em {formatDateTime(item.detailReadAt,timezone)}.<br/>Histórico atualizado em {formatDateTime(item.historyReadAt,timezone)}.</>:<>Detalhe lido em {formatDateTime(item.detailReadAt,timezone)}.</>}</p></details>
    </>}
   </div>
-  <footer className="dialog-actions"><a className="text-link" href={item.url} target="_blank" rel="noopener noreferrer">Abrir protocolo no SIGFÁCIL</a></footer>
  </dialog>;
 }

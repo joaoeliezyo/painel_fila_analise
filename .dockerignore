@@ -13,6 +13,6 @@
 !scripts/
 !scripts/build-sw.ts
 !config/
-!config/urls.json
+!config/painel.json
 !config/selectors.login.json
 !config/selectors.sigfacil.json

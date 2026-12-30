@@ -1,3 +1,4 @@
+import {readPanelConfig,validatePanelConfig,type PanelConfig} from '../config/panel.js';
 import {advancePersistence,type PersistenceState,type QueuePersistence} from '../shared/management.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
@@ -7,10 +8,11 @@ import { processIdentity } from './process-identity.js';
 import { partialDetail, analyst, splitQueue, resolveQueueLinks, type IdentityReview, type CollectionIssue, type CollectedDetail, type Detail, type Listing, type QueueEvent, type QueueItem, type Run, type Snapshot } from '../shared/domain.js';
 export class Store {
   db: DatabaseSync;
-  constructor(path = connectionConfig().databasePath) {
+  constructor(path = connectionConfig().databasePath, private settings:PanelConfig=readPanelConfig()) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
+      CREATE TABLE IF NOT EXISTS runtime_settings(id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL, credentials TEXT);
       CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, startedAt TEXT NOT NULL, completedAt TEXT, status TEXT NOT NULL, total INTEGER, pages INTEGER DEFAULT 0, error TEXT, mode TEXT NOT NULL);
       CREATE UNIQUE INDEX IF NOT EXISTS one_running ON runs(status) WHERE status='running';
       CREATE TABLE IF NOT EXISTS items(runId INTEGER NOT NULL REFERENCES runs(id), protocol TEXT NOT NULL, listing TEXT NOT NULL, detail TEXT, detailStatus TEXT NOT NULL DEFAULT 'pending', detailError TEXT, detailReadAt TEXT, reused INTEGER DEFAULT 0, PRIMARY KEY(runId,protocol));
@@ -22,6 +24,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS collector_lock(id INTEGER PRIMARY KEY CHECK(id=1));
       CREATE TABLE IF NOT EXISTS events(runId INTEGER NOT NULL REFERENCES runs(id), protocol TEXT NOT NULL, kind TEXT NOT NULL, beforeValue TEXT, afterValue TEXT);
     `);
+    const saved=this.db.prepare('SELECT config FROM runtime_settings WHERE id=1').get();
+    if(saved)this.settings=validatePanelConfig(JSON.parse(String(saved.config)),true);
     if (!this.db.prepare('PRAGMA table_info(collection_issues)').all().some(c=>c.name==='operation')) this.db.exec('ALTER TABLE collection_issues ADD COLUMN operation TEXT');
     if (!this.db.prepare('PRAGMA table_info(collection_issues)').all().some(c=>c.name==='httpStatus')) this.db.exec('ALTER TABLE collection_issues ADD COLUMN httpStatus INTEGER');
     if (!this.db.prepare('PRAGMA table_info(collector_lock)').all().some(c => c.name === 'ownerPid')) this.db.exec('ALTER TABLE collector_lock ADD COLUMN ownerPid INTEGER');
@@ -32,6 +36,8 @@ export class Store {
     if (!this.db.prepare('PRAGMA table_info(items)').all().some(c => c.name === 'identityReview')) this.db.exec('ALTER TABLE items ADD COLUMN identityReview TEXT');
     if (!this.db.prepare('PRAGMA table_info(items)').all().some(c => c.name === 'historyReadAt')) this.db.exec('ALTER TABLE items ADD COLUMN historyReadAt TEXT');
   }
+  get panelSettings(){return this.settings;}
+  setPanelSettings(settings:PanelConfig){this.settings=settings;}
   bindEnvironment(profile: Profile, origin?: string) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
@@ -167,19 +173,19 @@ export class Store {
       if (detail) detail.requirements.fields = this.db.prepare('SELECT fields FROM requirements WHERE runId=? AND protocol=? ORDER BY ordinal').all(run.id,String(row.protocol)).map(r => JSON.parse(String(r.fields)));
       return { ...JSON.parse(String(row.listing)), detail, notObservedCount:Number(row.notObservedCount || 0),lastObservedAt:row.lastObservedAt ?? run.completedAt, identityReview: row.identityReview ? JSON.parse(String(row.identityReview)) : null, detailStatus: row.detailStatus, detailError: row.detailError, detailReadAt: row.detailReadAt, historyReadAt: detail?.sectionStates?.history ? row.historyReadAt : row.historyReadAt ?? row.detailReadAt, reused: Boolean(row.reused) } as QueueItem;
     }) : []);
-    const timezone = process.env.TIMEZONE || 'America/Fortaleza';
+    const {timezone,calendar} = this.settings;
     let previousItems: QueueItem[] = [];
     let observations:PersistenceState=new Map();
     const persistence:QueuePersistence={points:[],current:[]};
     const history = (this.db.prepare("SELECT * FROM runs WHERE status='complete' ORDER BY id").all() as unknown as Run[]).map(r => {
       const at = Date.parse(r.completedAt!);
       const historicalItems = resolveQueueLinks(this.db.prepare('SELECT listing,detail,detailStatus,identityReview,detailReadAt,historyReadAt,reused FROM items WHERE runId=? AND notObservedCount=0').all(r.id).map(row => ({ ...JSON.parse(String(row.listing)), detail: row.detail ? JSON.parse(String(row.detail)) : null, detailStatus: row.detailStatus, detailReadAt:row.detailReadAt, historyReadAt:row.historyReadAt, reused:Boolean(row.reused), identityReview: row.identityReview ? JSON.parse(String(row.identityReview)) : null }) as QueueItem));
-      const mainItems=splitQueue(historicalItems,at,timezone).mainItems;
-      const tracked=advancePersistence(observations,r,mainItems,timezone);
+      const mainItems=splitQueue(historicalItems,at,timezone,calendar).mainItems;
+      const tracked=advancePersistence(observations,r,mainItems,timezone,calendar);
       observations=tracked.state;persistence.points.push(tracked.point);persistence.current=tracked.records;
       const mainProtocols = new Set(mainItems.map(item => item.protocol));
       // Exits are classified using the previous list, at the time the exit was observed.
-      const previousMain = new Set(splitQueue(previousItems, at, timezone).mainItems.map(item => item.protocol));
+      const previousMain = new Set(splitQueue(previousItems, at, timezone,calendar).mainItems.map(item => item.protocol));
       const events = this.db.prepare('SELECT protocol,kind,beforeValue AS before,afterValue AS after FROM events WHERE runId=?').all(r.id) as unknown as QueueEvent[];
       previousItems = historicalItems;
       return { ...r, events, mainTotal: mainProtocols.size, mainEvents: events.filter(event => (event.kind === 'exit' ? previousMain : mainProtocols).has(event.protocol)) };
@@ -187,7 +193,7 @@ export class Store {
     const raw = process.env.WAIT_LIMIT_HOURS;
     const limit = raw?.trim() ? Number(raw) : null;
     const diagnostics = latestAttempt ? this.db.prepare('SELECT * FROM collection_issues WHERE runId=? ORDER BY id').all(latestAttempt.id).map(row => ({...row,resolved:Boolean(row.resolved)})) as unknown as CollectionIssue[] : [];
-    return { persistence, diagnostics, collecting: Boolean(this.db.prepare('SELECT 1 FROM collector_lock').get()), run: run || null, latestAttempt: latestAttempt || null, items, history, timezone: process.env.TIMEZONE || 'America/Fortaleza', waitLimitHours: limit !== null && Number.isFinite(limit) && limit >= 0 ? limit : null, serverNow: new Date().toISOString() };
+    return { persistence, diagnostics, collecting: Boolean(this.db.prepare('SELECT 1 FROM collector_lock').get()), run: run || null, latestAttempt: latestAttempt || null, items, history, timezone, calendar, waitLimitHours: limit !== null && Number.isFinite(limit) && limit >= 0 ? limit : null, serverNow: new Date().toISOString() };
   }
   close() { this.db.close(); }
 }

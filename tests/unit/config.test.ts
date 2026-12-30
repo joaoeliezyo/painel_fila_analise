@@ -55,3 +55,15 @@ function withUrlsFile(document: unknown, check: (path: string) => void) {
  try {writeFileSync(path,JSON.stringify(document));check(path);}
  finally {rmSync(directory,{recursive:true,force:true});}
 }
+
+test('arquivo do painel valida calendário, intervalo e impede campos sensíveis',async()=>{
+ const {readPanelConfig}=await import('../../src/config/panel.js');
+ const base={loginUrl:'https://login.example.test/',listingUrl:'https://example.test/sigfacil/',timezone:'America/Fortaleza',autoUpdateMinutes:'',calendar:{start:'08:00',end:'18:00',excludedWeekdays:[0,6],holidays:['(24-26)/12/26']}};
+ withUrlsFile(base,path=>{
+  const config=readPanelConfig({PANEL_CONFIG_FILE:path});assert.equal(config.autoUpdateMinutes,null);assert.equal(config.calendar.holidays.length,3);
+ });
+ for(const interval of [null,1,30,'30'])withUrlsFile({...base,autoUpdateMinutes:interval},path=>assert.equal(readPanelConfig({PANEL_CONFIG_FILE:path}).autoUpdateMinutes,interval==='30'?30:interval));
+ for(const invalid of [0,-1,'-30','x',1.5,40000])withUrlsFile({...base,autoUpdateMinutes:invalid},path=>assert.throws(()=>readPanelConfig({PANEL_CONFIG_FILE:path})));
+ for(const calendar of [{...base.calendar,start:'18:00'}, {...base.calendar,end:'25:00'}, {...base.calendar,excludedWeekdays:[0,1,2,3,4,5,6]}, {...base.calendar,excludedWeekdays:[7]}, {...base.calendar,holidays:['31/02/27']}])withUrlsFile({...base,calendar},path=>assert.throws(()=>readPanelConfig({PANEL_CONFIG_FILE:path})));
+ for(const change of [{password:'secret'},{timezone:'Inexistente'},{calendar:null}])withUrlsFile({...base,...change},path=>assert.throws(()=>readPanelConfig({PANEL_CONFIG_FILE:path})));
+});

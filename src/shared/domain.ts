@@ -1,3 +1,4 @@
+import {DEFAULT_CALENDAR,type WorkCalendar} from './calendar.js';
 import type {QueuePersistence} from './management.js';
 export const QUEUE_STATUS = 'Aguardando Análise Singular';
 export const UNASSIGNED = 'Sem analista atribuído';
@@ -59,7 +60,7 @@ export interface UpdateState {
   completedAt: string | null;
   progress?: ExtractionProgress;
 }
-export interface Snapshot { persistence?: QueuePersistence; diagnostics?: CollectionIssue[]; sourceMode?: 'demo' | 'real'; update?: UpdateState; collecting: boolean; run: Run | null; latestAttempt: Run | null; items: QueueItem[]; history: (Run & { events: QueueEvent[]; mainTotal?: number; mainEvents?: QueueEvent[] })[]; timezone: string; waitLimitHours: number | null; serverNow: string }
+export interface Snapshot { calendar?: WorkCalendar; persistence?: QueuePersistence; diagnostics?: CollectionIssue[]; sourceMode?: 'demo' | 'real'; update?: UpdateState; collecting: boolean; run: Run | null; latestAttempt: Run | null; items: QueueItem[]; history: (Run & { events: QueueEvent[]; mainTotal?: number; mainEvents?: QueueEvent[] })[]; timezone: string; waitLimitHours: number | null; serverNow: string }
 
 // Calendar conversion depends on the movement and zone, not on the ticking clock.
 // Bounded caches avoid recreating formatters in sorting, filtering and chart renders.
@@ -98,20 +99,48 @@ export function parseTimestamp(value: string, timezone = 'America/Fortaleza'): s
 }
 export function analyst(item: Listing) { return item.analyst.trim() || UNASSIGNED; }
 export function divergent(item: QueueItem) { const other = item.detail?.lastAssignment?.name.trim(); return Boolean(item.analyst.trim() && other && item.analyst.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR') !== other.replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')); }
-function waitStart(instant: number, timezone: string): number {
-  const key=`${timezone}|${instant}`;
-  const cached=waitingStarts.get(key);
-  if(cached!==undefined)return cached;
-  const fmt = calendarFormatter(timezone);
-  const p = Object.fromEntries(fmt.formatToParts(instant).map(p => [p.type, +p.value]));
-  const date = new Date(Date.UTC(p.year, p.month - 1, p.day));
-  const day = date.getUTCDay();
-  const seconds = p.hour * 3600 + p.minute * 60 + p.second;
-  // Only postpone entries in this interval; earlier entries keep counting normally.
-  if (!(day === 5 && seconds > 13 * 3600 + 30 * 60 || day === 6 || day === 0 || day === 1 && seconds < 8 * 3600)) return rememberWaitingStart(key,instant);
-  date.setUTCDate(date.getUTCDate() + (8 - day) % 7);
-  const monday = `${String(date.getUTCDate()).padStart(2, '0')}/${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()} 08:00:00`;
-  return rememberWaitingStart(key,Date.parse(parseTimestamp(monday, timezone)!));
+function localDay(instant:number,timezone:string):number {
+  const p=Object.fromEntries(calendarFormatter(timezone).formatToParts(instant).map(part=>[part.type,+part.value]));
+  return Date.UTC(p.year,p.month-1,p.day);
+}
+const workWindows=new Map<string,[number,number]|null>();
+function workWindow(day:number,timezone:string,calendar:WorkCalendar):[number,number]|null {
+  const key=`${day}|${timezone}|${JSON.stringify(calendar)}`;
+  const cached=workWindows.get(key);if(cached!==undefined)return cached;
+  if(workWindows.size>=4096)workWindows.delete(workWindows.keys().next().value!);
+  const date=new Date(day);
+  if(calendar.excludedWeekdays.includes(date.getUTCDay())||calendar.holidays.includes(date.toISOString().slice(0,10))){workWindows.set(key,null);return null;}
+  const label=`${String(date.getUTCDate()).padStart(2,'0')}/${String(date.getUTCMonth()+1).padStart(2,'0')}/${date.getUTCFullYear()}`;
+  const start=parseTimestamp(`${label} ${calendar.start}:00`,timezone),end=parseTimestamp(`${label} ${calendar.end}:00`,timezone);
+  const window:[number,number]|null=start&&end?[Date.parse(start),Date.parse(end)]:null;
+  workWindows.set(key,window);return window;
+}
+function waitStart(instant:number,timezone:string,calendar:WorkCalendar):number {
+  const key=`${timezone}|${instant}|${JSON.stringify(calendar)}`;
+  const cached=waitingStarts.get(key);if(cached!==undefined)return cached;
+  for(let day=localDay(instant,timezone);;day+=86400000){
+    const window=workWindow(day,timezone,calendar);
+    if(window&&window[1]>instant)return rememberWaitingStart(key,Math.max(instant,window[0]));
+  }
+}
+const elapsedDays=new Map<string,number>();
+// Cache complete days; only today's overlap changes as the panel clock advances.
+export function workingHoursBetween(start:number,end:number,timezone:string,calendar:WorkCalendar=DEFAULT_CALENDAR):number {
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return 0;
+  const today=localDay(end,timezone),first=localDay(start,timezone);
+  const key=`${timezone}|${start}|${today}|${JSON.stringify(calendar)}`;
+  let elapsed=elapsedDays.get(key);
+  if(elapsed===undefined){
+    elapsed=0;
+    for(let day=first;day<today;day+=86400000){
+      const window=workWindow(day,timezone,calendar);
+      if(window)elapsed+=Math.max(0,window[1]-Math.max(window[0],start));
+    }
+    if(elapsedDays.size>=2048)elapsedDays.delete(elapsedDays.keys().next().value!);
+    elapsedDays.set(key,elapsed);
+  }
+  const window=workWindow(today,timezone,calendar);
+  return (elapsed+(window?Math.max(0,Math.min(end,window[1])-Math.max(start,window[0])):0))/3600000;
 }
 function movementInstant(item: QueueItem, now: number, timezone: string): number | null {
   const movement = item.detail?.lastMovement;
@@ -121,15 +150,14 @@ function movementInstant(item: QueueItem, now: number, timezone: string): number
   if (!Number.isFinite(instant) || !Number.isFinite(now) || instant > now) return null;
   return instant;
 }
-export function waitHours(item: QueueItem, now: number, timezone = 'America/Fortaleza'): number | null {
+export function waitHours(item: QueueItem, now: number, timezone = 'America/Fortaleza', calendar:WorkCalendar=DEFAULT_CALENDAR): number | null {
   const instant = movementInstant(item, now, timezone);
   if (instant === null) return null;
-  const movement = item.detail?.lastMovement;
-  return Math.max(0, (now - waitStart(instant, movement?.timezone || timezone)) / 3600000);
+  return workingHoursBetween(instant,now,timezone,calendar);
 }
-export function isWeekendProcess(item: QueueItem, now: number, timezone = 'America/Fortaleza'): boolean {
+export function isWeekendProcess(item: QueueItem, now: number, timezone = 'America/Fortaleza', calendar:WorkCalendar=DEFAULT_CALENDAR): boolean {
   const instant = movementInstant(item, now, timezone);
-  return instant !== null && waitStart(instant, item.detail?.lastMovement?.timezone || timezone) > now;
+  return instant !== null && waitStart(instant, timezone, calendar) > now;
 }
 // Resolve against the confirmed queue, independently of detail completion order.
 // A linked row keeps its identity; it never receives the principal's detail/cache.
@@ -153,25 +181,25 @@ export function resolveQueueLinks(items: QueueItem[]): QueueItem[] {
     linkedQueueProtocols: [...principals].filter(([, principal]) => principal === item.protocol).map(([protocol]) => protocol),
   }));
 }
-export function splitQueue(items: QueueItem[], now: number, timezone: string) {
+export function splitQueue(items: QueueItem[], now: number, timezone: string, calendar:WorkCalendar=DEFAULT_CALENDAR) {
   const mainItems: QueueItem[] = [], weekendItems: QueueItem[] = [], linkedItems: QueueItem[] = [], reviewItems: QueueItem[] = [];
   for (const item of items) {
     if (item.detailStatus === 'linked') linkedItems.push(item);
     else if (item.detailStatus === 'review') reviewItems.push(item);
-    else (isWeekendProcess(item, now, timezone) ? weekendItems : mainItems).push(item);
+    else (isWeekendProcess(item, now, timezone, calendar) ? weekendItems : mainItems).push(item);
   }
   return { mainItems, weekendItems, linkedItems, reviewItems };
 }
 export function waitBand(hours: number | null) { return hours === null ? 'Indisponível' : hours < 12 ? 'Até 12h' : hours < 24 ? '12 a 24h' : hours < 48 ? '24 a 48h' : hours < 72 ? '48 a 72h' : '72h ou mais'; }
 export const BANDS = ['Até 12h', '12 a 24h', '24 a 48h', '48 a 72h', '72h ou mais', 'Indisponível'];
-export function metrics(items: QueueItem[], now: number, timezone: string, limit: number | null) {
-  const values = items.map(i => waitHours(i, now, timezone)).filter((v): v is number => v !== null).sort((a,b) => a-b);
+export function metrics(items: QueueItem[], now: number, timezone: string, limit: number | null, calendar:WorkCalendar=DEFAULT_CALENDAR) {
+  const values = items.map(i => waitHours(i, now, timezone, calendar)).filter((v): v is number => v !== null).sort((a,b) => a-b);
   const n = values.length;
   return { total: items.length, unassigned: items.filter(i => analyst(i) === UNASSIGNED).length, coverage: n, max: n ? values[n-1] : null, median: n ? (values[Math.floor((n-1)/2)] + values[Math.floor(n/2)]) / 2 : null, above: limit === null ? null : values.filter(v => v > limit).length };
 }
 export interface Filters { search: string; analyst: string; band: string; assignment: string }
-export function filterQueue(items: QueueItem[], f: Filters, now: number, timezone: string) {
+export function filterQueue(items: QueueItem[], f: Filters, now: number, timezone: string, calendar:WorkCalendar=DEFAULT_CALENDAR) {
   const search = f.search.toLocaleLowerCase('pt-BR');
-  return items.filter(i => (!search || `${i.protocol} ${i.company}`.toLocaleLowerCase('pt-BR').includes(search)) && (!f.analyst || analyst(i) === f.analyst) && (!f.band || waitBand(waitHours(i, now, timezone)) === f.band) && (!f.assignment || (analyst(i) === UNASSIGNED) === (f.assignment === 'unassigned'))).sort((a,b) => (waitHours(b, now, timezone) ?? -1) - (waitHours(a, now, timezone) ?? -1) || a.protocol.localeCompare(b.protocol));
+  return items.filter(i => (!search || `${i.protocol} ${i.company}`.toLocaleLowerCase('pt-BR').includes(search)) && (!f.analyst || analyst(i) === f.analyst) && (!f.band || waitBand(waitHours(i, now, timezone, calendar)) === f.band) && (!f.assignment || (analyst(i) === UNASSIGNED) === (f.assignment === 'unassigned'))).sort((a,b) => (waitHours(b, now, timezone, calendar) ?? -1) - (waitHours(a, now, timezone, calendar) ?? -1) || a.protocol.localeCompare(b.protocol));
 }
 export function duration(hours: number | null) { if (hours === null) return 'Indisponível'; const minutes = Math.floor(hours * 60); return minutes >= 1440 ? `${Math.floor(minutes / 1440)}d ${Math.floor(minutes % 1440 / 60)}h` : `${Math.floor(minutes / 60)}h ${minutes % 60}min`; }

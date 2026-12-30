@@ -8,7 +8,7 @@ test('final de semana: lista separada, indicadores, filtros, detalhes e passagem
  const rows=(await source.page(1)).rows.slice(0,3);
  const items:QueueItem[]=await Promise.all(rows.map(async(row,index)=>({
   ...row,analyst:index===1?'Analista exclusivo do fim de semana':'Analista principal',
-  detail:{...await source.detail(row),lastMovement:index===2?null:{type:'Recebido em',timestamp:index===0?'04/12/2026 13:30:00':'04/12/2026 14:00:00'}},
+  detail:{...await source.detail(row),lastMovement:index===2?null:{type:'Recebido em',timestamp:index===0?'04/12/2026 13:30:00':'04/12/2026 19:00:00'}},
   detailStatus:'read',detailError:null,detailReadAt:now.toISOString(),reused:false,
  })));
  const run={id:1,startedAt:now.toISOString(),completedAt:now.toISOString(),status:'complete' as const,total:3,pages:1,error:null,mode:'demo' as const};
@@ -16,7 +16,7 @@ test('final de semana: lista separada, indicadores, filtros, detalhes e passagem
  await page.clock.install({time:now});await page.clock.pauseAt(now);
  await page.route('**/api/queue',route=>route.fulfill({json:snapshot}));
  await page.goto('/');
- const main=page.locator('#fila'),weekend=page.getByRole('region',{name:'Processos de final de semana',exact:true});
+ const main=page.locator('#fila'),weekend=page.getByRole('region',{name:'Processos aguardando expediente',exact:true});
  await expect(main.locator('tbody tr')).toHaveCount(2);
  await page.locator('#outros-processos > summary').click();
  await expect(weekend.locator('tbody tr')).toHaveCount(1);
@@ -24,7 +24,7 @@ test('final de semana: lista separada, indicadores, filtros, detalhes e passagem
  await expect(weekend.locator('.wait')).toHaveText('0h 0min');
  const kpis=page.getByRole('region',{name:'Indicadores da fila'});
  await expect(kpis.locator('.kpi').first().locator('strong')).toHaveText('3');
- await expect(kpis.locator('.kpi').filter({hasText:'Mediana da espera'}).locator('strong')).toHaveText('22h 30min');
+ await expect(kpis.locator('.kpi').filter({hasText:'Mediana da espera'}).locator('strong')).toHaveText('4h 30min');
  await expect(page.locator('.stacked-bars')).not.toContainText('Analista exclusivo do fim de semana');
  await expect(page.locator('.top-waits')).not.toContainText(items[1].protocol);
  await main.getByLabel('Buscar protocolo ou empresa').fill('inexistente');

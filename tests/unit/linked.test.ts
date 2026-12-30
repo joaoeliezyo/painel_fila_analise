@@ -135,8 +135,8 @@ test('falha no principal mantém os divergentes em avaliação até uma leitura 
 
 test('final de semana segue a movimentação do principal e só ele passa para a fila principal na segunda', async () => {
   const store = new Store(':memory:'); const f = await fixture(); const read = f.source.detail;
-  const friday = new Date('2026-12-04T18:00:00Z');
-  f.source.detail = async row => ({...await read(row), lastMovement:{type:'Recebido em',timestamp:'04/12/2026 14:00:00'}});
+  const friday = new Date('2026-12-04T22:00:00Z');
+  f.source.detail = async row => ({...await read(row), lastMovement:{type:'Recebido em',timestamp:'04/12/2026 19:00:00'}});
   try {
     await collect(store, f.source, friday);
     const snapshot = store.snapshot();

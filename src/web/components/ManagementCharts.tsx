@@ -1,8 +1,9 @@
+import type {WorkCalendar} from '../../shared/calendar';
 import {UNASSIGNED,duration,type QueueItem} from '../../shared/domain';
 import {workloadGroups} from '../../shared/management';
 
-export function WorkloadChart({items,now,timezone,onAnalystSelect}:{items:QueueItem[];now:number;timezone:string;onAnalystSelect:(name:string)=>void}){
- const groups=workloadGroups(items,now,timezone).filter(group=>group.name!==UNASSIGNED);
+export function WorkloadChart({items,now,timezone,onAnalystSelect,calendar}:{calendar?:WorkCalendar;items:QueueItem[];now:number;timezone:string;onAnalystSelect:(name:string)=>void}){
+ const groups=workloadGroups(items,now,timezone,calendar).filter(group=>group.name!==UNASSIGNED);
  const plotted=groups.filter(group=>group.max!==null),maximum=Math.max(1,...plotted.map(group=>group.max!)),volume=Math.max(1,...groups.map(group=>group.total));
  const colors=new Map([...groups].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map((group,index)=>[group.name,`hsl(${Math.round(index*137.508)%360} 66% 34%)`]));
  const x=(total:number)=>76+total/volume*472,y=(hours:number)=>202-hours/maximum*160;

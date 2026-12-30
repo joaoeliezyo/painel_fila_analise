@@ -1,3 +1,4 @@
+import type {Credentials} from '../collector/credentials.js';
 import { collect, retryDetail } from '../collector/collector.js';
 import { openCollectionSession, SessionError, type CollectionSession, type SessionPhase } from '../collector/session.js';
 import type { ConnectionConfig } from '../collector/config.js';
@@ -19,7 +20,7 @@ export class CollectionController {
   private task?: Promise<void>;
   get active() { return Boolean(this.task); }
   constructor(private store: Store, private config: ConnectionConfig, private session: SessionFactory =
-    (signal, onPhase) => openCollectionSession(config, { signal, onPhase })) {}
+    (signal, onPhase) => openCollectionSession(config, { signal, onPhase, credentials:credentials?.() }), credentials?:()=>Credentials) {}
 
   start(protocol?: string, pendingOnly = false) {
     if (this.active || this.store.snapshot().collecting || this.store.snapshot().latestAttempt?.status === 'running') throw new Error('Já existe uma atualização em andamento.');

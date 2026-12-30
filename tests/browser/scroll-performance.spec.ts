@@ -26,5 +26,5 @@ test('rolagem dos gráficos permanece estável durante ticks e polling sem recri
  expect(created,'Atualizações de tempo e respostas idênticas da API devem reaproveitar cálculos de fuso').toBeLessThan(250);
  expect(await list.evaluate(element=>element.scrollTop)).toBe(170);
  await page.locator('#fila').getByLabel('Buscar protocolo ou empresa').fill('DEMO00000001');
- await expect(page.locator('#fila tbody tr .wait')).toHaveText('8h 0min');
+ await expect(page.locator('#fila tbody tr .wait')).toHaveText('7h 22min');
 });

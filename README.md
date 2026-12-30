@@ -2,7 +2,7 @@
 
 Painel para identificar lentidão na fila **Aguardando Análise Singular** do SIGFÁCIL e apoiar a distribuição dos processos entre analistas. Reúne volume, tempo desde a última movimentação, responsáveis e detalhes dos protocolos encontrados na última consulta.
 
-As atualizações são **manuais**, pelo botão **Atualizar dados**. Nenhum agendamento está habilitado. Carga e espera apoiam a decisão da diretoria; não medem produtividade individual nem estabelecem um SLA.
+As atualizações são manuais por padrão. Acesse `/dados-config` diretamente no navegador para informar o intervalo de coleta, URLs, credenciais e calendário. Intervalo vazio mantém apenas o botão **Atualizar dados**; consulte [config/README.md](config/README.md). Carga e espera apoiam a decisão da diretoria; não medem produtividade individual nem estabelecem um SLA.
 
 ## Interface
 
@@ -48,7 +48,7 @@ chmod 700 data .auth
 [ -f .auth/credentials.json ] || install -m 600 config/credentials.example.json .auth/credentials.json
 ```
 
-Edite `.auth/credentials.json` e preencha `username` e `password` do usuário de consulta. O arquivo fica fora do Git e da imagem Docker e é montado somente para leitura. As credenciais são lidas a cada atualização.
+O arquivo local acima é apenas uma compatibilidade da stack local e pode permanecer com os campos vazios. Cadastre usuário, senha, URLs e calendário em `/dados-config` depois de iniciar o serviço. Credenciais legadas válidas são migradas automaticamente para o armazenamento criptografado; a senha cadastrada pelo formulário não é devolvida ao navegador.
 
 ### 2. Configurar o Compose
 
@@ -70,7 +70,7 @@ docker compose ps
 docker compose logs --tail=100 painel
 ```
 
-Abra **http://localhost:3001**. O container deve aparecer como `healthy`; o healthcheck usa `/api/health` e não inicia uma coleta. Clique em **Atualizar dados** para autenticar e consultar a fila.
+Abra **http://localhost:3001**. O container deve aparecer como `healthy`; o healthcheck usa `/api/health` e não inicia uma coleta. Acesse `/dados-config` digitando o endereço completo na barra do navegador para conferir as configurações e cadastrar o acesso. Depois, use **Atualizar dados** ou o intervalo automático configurado para consultar a fila.
 
 Para interromper:
 
@@ -111,15 +111,15 @@ Abra **http://localhost:3003** e clique em **Atualizar dados**. A demonstração
 
 **A fila publicada é substituída integralmente a cada consulta concluída.** Protocolos ausentes saem imediatamente da tabela e dos indicadores. Uma consulta vazia confirmada esvazia a fila. Falha de listagem ou cancelamento preserva a última consulta válida.
 
-O **Total na fila** conta todos os protocolos encontrados. Os demais indicadores de espera e os gráficos consideram somente a fila principal, contando cada conjunto principal/vinculados uma vez. Processos vinculados, vínculos em avaliação e processos de final de semana ficam nas respectivas filas auxiliares.
+O **Total na fila** conta todos os protocolos encontrados. Os demais indicadores de espera e os gráficos consideram somente a fila principal, contando cada conjunto principal/vinculados uma vez. Processos vinculados, vínculos em avaliação e processos aguardando expediente ficam nas respectivas filas auxiliares.
 
 A espera começa na **última linha exibida no Histórico de Andamento do Processo**, inclusive quando a movimentação se chama **Conferido em**. O responsável atual vem de **Atribuído** na listagem. Datas ausentes, inválidas ou futuras ficam como **Indisponível** e não entram nos agregados de espera.
 
-A referência de horário vem do servidor, com fuso padrão `America/Fortaleza`. Para entradas após sexta-feira às 13h30 e antes de segunda-feira às 8h, a espera começa às 8h dessa segunda-feira. Antes disso, os processos ficam na fila de final de semana. Fora dessa regra, a espera usa horas corridas. A interface avisa quando a última lista válida tem mais de três horas.
+A referência de horário vem do servidor. O fuso é sempre Fortaleza. Os horários de expediente, os dias da semana ignorados e os feriados são definidos em `/dados-config`. A espera soma somente as horas dentro desse calendário, a partir da última movimentação. Processos que ainda não chegaram ao primeiro expediente ficam em **Processos aguardando expediente**. A interface avisa quando a última lista válida tem mais de três horas.
 
 ## Coleta e configuração
 
-O filtro da consulta é **Aguardando Análise Singular · Protocolado: Sim**. Configure os destinos em [config/urls.json](config/urls.json), o login em [selectors.login.json](config/selectors.login.json) e a extração em [selectors.sigfacil.json](config/selectors.sigfacil.json).
+O filtro da consulta é **Aguardando Análise Singular · Protocolado: Sim**. Configure os destinos e as credenciais em `/dados-config`, o login em [selectors.login.json](config/selectors.login.json) e a extração em [selectors.sigfacil.json](config/selectors.sigfacil.json).
 
 A autenticação ocorre em segundo plano. As páginas e os detalhes são lidos em sequência; protocolos repetidos entre páginas são deduplicados, prevalecendo a última ocorrência observada. Falhas individuais recebem uma tentativa adicional ao fim da passagem. Sessão expirada e indisponibilidade geral interrompem a operação.
 
@@ -132,9 +132,11 @@ Processos novos recebem leitura completa. Para processos com dados fixos já val
 | `SIGFACIL_PROFILE` | `real` por padrão; `demo` utiliza somente dados fictícios. |
 | `DATABASE_PATH` | Caminho do SQLite. Coleta real e demonstração exigem bancos separados. |
 | `SIGFACIL_CREDENTIALS_FILE` | Caminho do arquivo privado com `username` e `password`. |
-| `SIGFACIL_URLS_FILE` | Arquivo de destinos; o padrão é `config/urls.json`. |
+| `PANEL_CONFIG_FILE` | Valores iniciais antes do primeiro salvamento pela página; padrão `config/painel.json`. |
+| `PANEL_KEY_FILE` | Chave privada de proteção das credenciais; no Docker, `/app/keys/painel.key`. |
+| `SIGFACIL_URLS_FILE` | Compatibilidade com arquivo antigo contendo somente URLs. |
 | `SIGFACIL_LOGIN_SELECTORS` / `SIGFACIL_SELECTORS` | Mapas alternativos de autenticação e leitura. |
-| `TIMEZONE` | Fuso da aplicação; padrão `America/Fortaleza`. |
+| `TZ` | Fuso dos logs do container. O fuso do cálculo é definido em `config/painel.json`. |
 | `WAIT_LIMIT_HOURS` | Limite opcional em horas. Sem valor, nenhum SLA é presumido. |
 | `HOST` / `PORT` | Escuta do servidor; na execução direta, o padrão é `127.0.0.1:3001`. |
 | `ALLOWED_ORIGINS` | Origens adicionais autorizadas a enviar comandos, separadas por vírgulas. |

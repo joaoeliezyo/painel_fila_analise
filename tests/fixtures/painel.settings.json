@@ -1,0 +1,12 @@
+{
+  "loginUrl": "https://autenticacao.piauidigital.pi.gov.br/",
+  "listingUrl": "https://interno.piauidigital.pi.gov.br/sigfacil/visualizar-processos/",
+  "timezone": "America/Fortaleza",
+  "autoUpdateMinutes": "",
+  "calendar": {
+    "start": "08:00",
+    "end": "18:00",
+    "excludedWeekdays": [0, 6],
+    "holidays": []
+  }
+}

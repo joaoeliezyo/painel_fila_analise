@@ -1,3 +1,4 @@
+import {readPanelConfig} from '../config/panel.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 export type Profile = 'demo' | 'real';
@@ -9,7 +10,7 @@ export interface ConnectionConfig {
   databasePath: string;
   executablePath?: string;
 }
-export const DEFAULT_URLS_FILE = 'config/urls.json';
+export const DEFAULT_URLS_FILE = 'config/painel.json';
 
 type ServiceUrls = Pick<ConnectionConfig, 'loginUrl' | 'listingUrl'>;
 
@@ -30,14 +31,14 @@ function readServiceUrls(path: string): ServiceUrls {
   }
   return { loginUrl: selected.loginUrl, listingUrl: selected.listingUrl };
 }
-export function connectionConfig(profile: Profile = (process.env.SIGFACIL_PROFILE || 'real') as Profile, env: NodeJS.ProcessEnv = process.env): ConnectionConfig {
+export function connectionConfig(profile: Profile = (process.env.SIGFACIL_PROFILE || 'real') as Profile, env: NodeJS.ProcessEnv = process.env, saved?:ServiceUrls): ConnectionConfig {
   if (!['demo','real'].includes(profile)) throw new Error('Perfil SIGFACIL_PROFILE inválido');
-  const urls = readServiceUrls(env.SIGFACIL_URLS_FILE || DEFAULT_URLS_FILE);
+  const urls = saved || (env.SIGFACIL_URLS_FILE ? readServiceUrls(env.SIGFACIL_URLS_FILE) : readPanelConfig(env));
   let login: URL;
   let listing: URL;
   try {
-    login = new URL(env.SIGFACIL_LOGIN_URL || urls.loginUrl);
-    listing = new URL(env.SIGFACIL_LIST_URL || urls.listingUrl);
+    login = new URL(saved?.loginUrl || env.SIGFACIL_LOGIN_URL || urls.loginUrl);
+    listing = new URL(saved?.listingUrl || env.SIGFACIL_LIST_URL || urls.listingUrl);
   } catch {
     throw new Error('URLs do SIGFÁCIL inválidas. Revise loginUrl e listingUrl no arquivo de configuração.');
   }

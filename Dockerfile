@@ -13,7 +13,7 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3001 \
     DATABASE_PATH=/app/data/real.sqlite \
-    TIMEZONE=America/Fortaleza \
+    PANEL_KEY_FILE=/app/keys/painel.key \
     TZ=America/Fortaleza \
     SIGFACIL_PROFILE=real \
     SIGFACIL_CREDENTIALS_FILE=/run/secrets/sigfacil-credentials.json \
@@ -23,13 +23,14 @@ COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules
 RUN ./node_modules/.bin/playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /app/data \
-    && chown node:node /app/data
+    && mkdir -p /app/data /app/keys \
+    && chown node:node /app/data /app/keys
 COPY --from=build /app/dist ./dist
 COPY src/server ./src/server
 COPY src/collector ./src/collector
 COPY src/shared ./src/shared
-COPY config/urls.json config/selectors.login.json config/selectors.sigfacil.json ./config/
+COPY src/config ./src/config
+COPY config/painel.json config/selectors.login.json config/selectors.sigfacil.json ./config/
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

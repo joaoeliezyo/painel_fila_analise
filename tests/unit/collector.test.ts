@@ -12,11 +12,11 @@ test('histórico principal exclui totais e movimentos de final de semana e prese
  const details=await Promise.all(rows.map(row=>source.detail(row)));
  const publish=(at:string,indexes:number[])=>{
   const id=s.start('demo',at);s.publish(id,indexes.map(index=>rows[index]),1,at);
-  for(const index of indexes) s.saveDetail(rows[index].protocol,{...details[index],lastMovement:{type:'Recebido em',timestamp:['04/12/2026 13:30:00','04/12/2026 14:00:00','05/12/2026 12:00:00'][index],timezone:'America/Fortaleza'}},at);
+  for(const index of indexes) s.saveDetail(rows[index].protocol,{...details[index],lastMovement:{type:'Recebido em',timestamp:['04/12/2026 13:30:00','04/12/2026 19:00:00','05/12/2026 12:00:00'][index],timezone:'America/Fortaleza'}},at);
   s.finish();
  };
  try {
-  publish('2026-12-04T18:00:00Z',[0,1]);
+  publish('2026-12-04T22:00:00Z',[0,1]);
   publish('2026-12-05T18:00:00Z',[0,2]);
   publish('2026-12-07T12:00:00Z',[0,2]);
   const history=s.snapshot().history;
