@@ -18,6 +18,8 @@ test('gráficos reorganizados filtram a única fila, usam nomes e mantêm detalh
  await expect(page.getByRole('heading',{name:'Persistência dos processos sem movimentação',exact:true})).toHaveCount(0);
  await expect(page.locator('.institutional-footer').getByRole('heading',{name:'Nossos Sites'})).toBeVisible();
  const workload=page.getByRole('article',{name:'Carga × espera por analista'});
+ await expect(workload.locator('.workload-y-tick text')).toHaveText(['00h','04h','08h','12h']);
+ await expect(workload.locator('.workload-x-tick')).toHaveText(['0','2']);
  await expect(workload.locator('.point-number')).toHaveCount(0);
  await expect(workload.locator('.workload-list b')).toHaveCount(0);
  await expect(workload.locator('.workload-list')).toContainText('Ana');await expect(workload.locator('.workload-list')).toContainText('Bruno');
