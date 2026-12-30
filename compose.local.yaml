@@ -1,0 +1,18 @@
+# Complemento para testar neste computador, sem Portainer.
+# Reutiliza o banco e as credenciais locais, sem copiá-los para a imagem.
+services:
+  painel:
+    build:
+      context: .
+    volumes:
+      - type: bind
+        source: ./data
+        target: /app/data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.auth/credentials.json
+        target: /run/secrets/sigfacil-credentials.json
+        read_only: true
+        bind:
+          create_host_path: false

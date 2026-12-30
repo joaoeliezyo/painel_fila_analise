@@ -59,6 +59,21 @@ test('reinício libera apenas bloqueio de processo encerrado, mantendo a lista v
  }finally{store.close();}
 });
 
+test('reinício em container recupera bloqueio mesmo quando o PID é reutilizado',()=>{
+ const store=new Store(':memory:');
+ try{
+  store.start('real',new Date().toISOString());
+  const lock=store.db.prepare('SELECT ownerToken FROM collector_lock').get();
+  if(process.platform!=='linux')return;
+  assert(lock?.ownerToken);
+  assert.equal(store.recoverInterrupted(),false);
+  store.db.prepare('UPDATE collector_lock SET ownerToken=?').run('processo-de-um-container-anterior');
+  assert.equal(store.recoverInterrupted(),true);
+  assert.equal(store.snapshot().collecting,false);
+  assert.equal(store.snapshot().latestAttempt?.status,'incomplete');
+ }finally{store.close();}
+});
+
 test('mudanças no total não reiniciam a consulta nem exigem conferência final',async()=>{
  const store=new Store(':memory:');let sessions=0,resets=0;
  const base=demoSource();const source={...base,mode:'real' as const,page:async(n:number)=>{const page=await base.page(n);page.total+=n%2;return page;},reset:async()=>{resets++;}};

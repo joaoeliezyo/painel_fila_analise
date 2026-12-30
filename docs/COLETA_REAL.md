@@ -1,6 +1,6 @@
 # Validação assistida da coleta real
 
-A demonstração está implementada e o mapa de leitura foi inspecionado em sessão autenticada assistida. Os resultados e os cenários pendentes constam em `HOMOLOGACAO.md`. Não houve confirmação de API, exportação ou relatório oficial. Confirme se uma fonte oficial fornece a fila completa e os campos do escopo. Se existir, ela deve ser preferida ao navegador.
+A demonstração está implementada e o mapa de leitura foi inspecionado em sessão autenticada assistida. Não houve confirmação de API, exportação ou relatório oficial. Confirme se uma fonte oficial fornece a fila completa e os campos do escopo. Se existir, ela deve ser preferida ao navegador.
 
 As atualizações permanecem **manuais durante os testes**, pelo botão **Atualizar dados**. Nenhum agendamento foi criado ou habilitado. O intervalo futuro de três horas em dias úteis será configurado somente após a validação manual.
 

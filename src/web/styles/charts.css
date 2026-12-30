@@ -137,21 +137,6 @@ summary {
   padding: 8px 0;
 }
 
-.history-list {
-  max-height: 300px;
-  overflow: auto;
-  font-size: 15px;
-}
-
-.history-list>div {
-  border-bottom: 1px solid #e0e2ef;
-  padding: 12px 0;
-}
-
-.history-list p {
-  margin: 6px 0;
-}
-
 .chart-empty {
   padding: 32px 0;
   color: var(--muted);
@@ -166,73 +151,6 @@ summary {
   margin: 20px 0 0;
   padding-top: 14px;
   border-top: 1px solid #e0e2ef;
-}
-
-.flow-0 {
-  background: #16428b;
-}
-
-.flow-1 {
-  background: #946300;
-}
-
-.flow-2 {
-  background: #116b38;
-}
-
-.flow-scroll {
-  overflow-x: auto;
-  position: relative;
-}
-
-.flow-chart {
-  display: flex;
-  gap: 18px;
-  min-height: 240px;
-  padding: 8px 0;
-}
-
-.flow-group {
-  min-width: 94px;
-  flex: 1;
-  text-align: center;
-}
-
-.flow-columns {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  height: 190px;
-  gap: 5px;
-  border-bottom: 1px solid var(--border);
-}
-
-.flow-column {
-  width: 22px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 5px;
-}
-
-.flow-column strong {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.flow-column>div {
-  width: 100%;
-  border-radius: 3px 3px 0 0;
-  min-height: 1px;
-}
-
-.flow-group time {
-  display: block;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--muted);
-  margin-top: 8px;
 }
 
 .chart-process {
@@ -270,41 +188,6 @@ summary {
 
 .top-waits {
   gap: 12px;
-}
-
-.median-bars small {
-  display: block;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 400;
-  margin-top: 3px;
-}
-
-.dot-track {
-  height: 14px;
-  position: relative;
-  margin: 0 6px;
-}
-
-.dot-track:before {
-  content: "";
-  position: absolute;
-  top: 6px;
-  height: 2px;
-  width: 100%;
-  background: #e0e2ef;
-}
-
-.dot-track i {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--blue);
-  border: 2px solid #fff;
-  box-shadow: 0 0 0 1px var(--blue);
-  position: absolute;
-  top: 1px;
-  transform: translateX(-50%);
 }
 
 .analyst-link { background: transparent; border: 0; padding: 0; min-height: 0; color: var(--blue); font-size: inherit; text-align: left; text-decoration: underline; }

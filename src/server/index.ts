@@ -6,6 +6,8 @@ import { Store } from './store.js';
 import { CollectionController } from './collection.js';
 import { collect, retryDetail } from '../collector/collector.js';
 import { demoSource, SCENARIOS, type Scenario } from '../collector/demo.js';
+import { serverConfig } from './config.js';
+const httpConfig = serverConfig();
 const config = connectionConfig();
 const store = new Store(config.databasePath);
 store.bindEnvironment(config.profile,config.profile === 'demo' ? undefined : config.origin);
@@ -16,15 +18,15 @@ app.use(express.json({ limit: '2kb' }));
 let busy = false;
 store.recoverInterrupted();
 const updates = new CollectionController(store, config);
-// Bind only to loopback. Mutations require same-origin JSON requests (no cross-site forms).
+// Mutations require JSON and an explicitly allowed origin (no cross-site forms).
 app.use('/api', (req,res,next) => {
   if (req.method !== 'GET') {
     const origin = req.get('origin');
-    const allowed = [`http://127.0.0.1:${process.env.PORT || 3001}`, 'http://127.0.0.1:5173', `http://localhost:${process.env.PORT || 3001}`, 'http://localhost:5173'];
-    if ((origin && !allowed.includes(origin)) || !req.is('application/json') || req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({ error: 'Origem não autorizada' }); return; }
+    if ((origin && !httpConfig.allowedOrigins.has(origin)) || !req.is('application/json') || req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({ error: 'Origem não autorizada' }); return; }
   }
   next();
 });
+app.get('/api/health', (_req,res) => { store.db.prepare('SELECT 1').get(); res.json({status:'ok'}); });
 app.get('/api/queue', (_req,res) => res.json({ ...store.snapshot(), sourceMode: config.profile, update: updates.state }));
 app.post('/api/collection', (_req,res) => {
   if (config.profile === 'demo') { res.status(409).json({ error: 'O modo de demonstração usa apenas simulações.' }); return; }
@@ -64,7 +66,7 @@ if (existsSync('dist/index.html')) {
   app.get('/', (_req,res) => res.sendFile(resolve('dist/index.html')));
 }
 app.use((_err: unknown,_req: express.Request,res: express.Response,_next: express.NextFunction) => res.status(500).json({ error:'Não foi possível concluir a operação' }));
-const server = app.listen(Number(process.env.PORT || 3001),'127.0.0.1', () => console.log(`Painel/API local: http://127.0.0.1:${process.env.PORT || 3001}`));
+const server = app.listen(httpConfig.port,httpConfig.host, () => console.log(`Painel/API: http://${httpConfig.host}:${httpConfig.port}`));
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, async () => {
   await updates.close();
   server.close(() => { store.close(); process.exit(0); });

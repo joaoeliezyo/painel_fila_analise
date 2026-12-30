@@ -1,0 +1,44 @@
+# Docker Standalone / Portainer. Para uso local, combine com compose.local.yaml.
+services:
+  painel:
+    image: ${PANEL_IMAGE:-painel-fila-analise:local}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 60s
+    shm_size: 1gb
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3001"
+      NODE_ENV: production
+      DATABASE_PATH: /app/data/real.sqlite
+      SIGFACIL_PROFILE: real
+      SIGFACIL_CREDENTIALS_FILE: /run/secrets/sigfacil-credentials.json
+      ALLOWED_ORIGINS: ${PANEL_ORIGIN:?Informe PANEL_ORIGIN com a origem usada para acessar o painel}
+      TIMEZONE: America/Fortaleza
+      TZ: America/Fortaleza
+      WAIT_LIMIT_HOURS: ${WAIT_LIMIT_HOURS:-}
+    ports:
+      - "${PANEL_BIND_ADDRESS:-127.0.0.1}:${PANEL_PORT:-3001}:3001"
+    volumes:
+      - painel-data:/app/data
+      - type: bind
+        source: ${SIGFACIL_CREDENTIALS_HOST_PATH:-/opt/painel-fila/credentials.json}
+        target: /run/secrets/sigfacil-credentials.json
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g,mode=1777
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  painel-data:

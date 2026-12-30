@@ -9,7 +9,7 @@ const server=createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/ht
 await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
 const address=server.address();if(!address||typeof address==='string')throw new Error('Servidor indisponível');
 const origin=`http://127.0.0.1:${address.port}`;
-const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||'/opt/google/chrome/chrome'});
+const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined});
 try {
  const context=await browser.newContext();const page=await context.newPage();
  const source=await browserSource(context,page,{profile:'real',loginUrl:origin,listingUrl:`${origin}/sigfacil/lista`,origin,databasePath:':memory:'},selectors);

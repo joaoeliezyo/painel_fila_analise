@@ -207,18 +207,6 @@
   .line-chart svg {
     min-width: 480px;
   }
-  .flow-group {
-    min-width: 120px;
-  }
-  .flow-chart {
-    gap: 24px;
-  }
-  .flow-column {
-    width: 26px;
-  }
-  .flow-columns {
-    gap: 8px;
-  }
 }
 
 @media(max-width:480px) {

@@ -33,15 +33,6 @@ export function advancePersistence(previous:PersistenceState,run:Run,items:Queue
  return {state,point,records};
 }
 
-export function processCategory(item:QueueItem){
- const fields=Object.entries(item.detail?.process||{});
- for(const pattern of [/^ato\s*\/\s*eventos?$/i,/^evento\s+redesim$/i,/^tipo$/i]){
-  const field=fields.find(([key,value])=>pattern.test(key.replace(/:\s*$/,'').trim())&&value.trim());
-  if(field)return field[1].replace(/\s+/g,' ').trim();
- }
- return 'Não informado';
-}
-
 export function workloadGroups(items:QueueItem[],now:number,timezone:string){
  const groups=new Map<string,QueueItem[]>();
  for(const item of items){const name=analyst(item);const group=groups.get(name)||[];group.push(item);groups.set(name,group);}

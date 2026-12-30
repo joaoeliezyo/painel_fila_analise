@@ -107,24 +107,11 @@ td small {
   display: inline-block;
 }
 
-.status-label {
-  font-size: 14px;
-  color: #0b4d27;
-  background: #dcfce7;
-  border-radius: 4px;
-  padding: 4px 7px;
-  display: inline-block;
-}
-
 .detail-button {
   padding: 5px 8px;
   font-size: 14px;
   white-space: nowrap;
   min-height: 36px;
-}
-
-td .diagnostic {
-  color: #946300;
 }
 
 .empty {

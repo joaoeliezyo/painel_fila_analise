@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { connectionConfig, type Profile } from '../collector/config.js';
 import { dirname } from 'node:path';
+import { processIdentity } from './process-identity.js';
 import { partialDetail, analyst, splitQueue, resolveQueueLinks, type IdentityReview, type CollectionIssue, type CollectedDetail, type Detail, type Listing, type QueueEvent, type QueueItem, type Run, type Snapshot } from '../shared/domain.js';
 export class Store {
   db: DatabaseSync;
@@ -24,6 +25,7 @@ export class Store {
     if (!this.db.prepare('PRAGMA table_info(collection_issues)').all().some(c=>c.name==='operation')) this.db.exec('ALTER TABLE collection_issues ADD COLUMN operation TEXT');
     if (!this.db.prepare('PRAGMA table_info(collection_issues)').all().some(c=>c.name==='httpStatus')) this.db.exec('ALTER TABLE collection_issues ADD COLUMN httpStatus INTEGER');
     if (!this.db.prepare('PRAGMA table_info(collector_lock)').all().some(c => c.name === 'ownerPid')) this.db.exec('ALTER TABLE collector_lock ADD COLUMN ownerPid INTEGER');
+    if (!this.db.prepare('PRAGMA table_info(collector_lock)').all().some(c => c.name === 'ownerToken')) this.db.exec('ALTER TABLE collector_lock ADD COLUMN ownerToken TEXT');
     if (!this.db.prepare('PRAGMA table_info(runs)').all().some(c => c.name === 'detailWarning')) this.db.exec('ALTER TABLE runs ADD COLUMN detailWarning TEXT');
     if (!this.db.prepare('PRAGMA table_info(items)').all().some(c => c.name === 'notObservedCount')) this.db.exec('ALTER TABLE items ADD COLUMN notObservedCount INTEGER NOT NULL DEFAULT 0');
     if (!this.db.prepare('PRAGMA table_info(items)').all().some(c => c.name === 'lastObservedAt')) this.db.exec('ALTER TABLE items ADD COLUMN lastObservedAt TEXT');
@@ -47,20 +49,24 @@ export class Store {
     if (latest && latest.mode !== mode) throw new Error('Use bancos separados para demonstração e coleta real');
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      this.db.prepare('INSERT INTO collector_lock(id,ownerPid) VALUES (1,?)').run(process.pid);
+      this.db.prepare('INSERT INTO collector_lock(id,ownerPid,ownerToken) VALUES (1,?,?)').run(process.pid,processIdentity(process.pid));
       const id = Number(this.db.prepare('INSERT INTO runs(startedAt,status,mode) VALUES (?,\'running\',?)').run(now, mode).lastInsertRowid);
       this.db.exec('COMMIT'); return id;
     } catch (e) { this.db.exec('ROLLBACK'); throw e; }
   }
-  acquire() { this.db.prepare('INSERT INTO collector_lock(id,ownerPid) VALUES (1,?)').run(process.pid); }
+  acquire() { this.db.prepare('INSERT INTO collector_lock(id,ownerPid,ownerToken) VALUES (1,?,?)').run(process.pid,processIdentity(process.pid)); }
   recoverInterrupted() {
-    const lock = this.db.prepare('SELECT ownerPid FROM collector_lock WHERE id=1').get();
+    const lock = this.db.prepare('SELECT ownerPid,ownerToken FROM collector_lock WHERE id=1').get();
     if (!lock?.ownerPid) return false;
-    try { process.kill(Number(lock.ownerPid), 0); return false; }
+    try {
+      process.kill(Number(lock.ownerPid), 0);
+      const identity=processIdentity(Number(lock.ownerPid));
+      if(!lock.ownerToken||!identity||lock.ownerToken===identity)return false;
+    }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return false; }
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const removed = this.db.prepare('DELETE FROM collector_lock WHERE id=1 AND ownerPid=?').run(lock.ownerPid);
+      const removed = this.db.prepare('DELETE FROM collector_lock WHERE id=1 AND ownerPid=? AND ownerToken IS ?').run(lock.ownerPid,lock.ownerToken);
       if (removed.changes) this.db.prepare("UPDATE runs SET status='incomplete',completedAt=?,error=? WHERE status='running'").run(new Date().toISOString(),'Atualização interrompida porque o coletor foi encerrado. A última lista válida foi preservada.');
       this.db.exec('COMMIT');
       return Boolean(removed.changes);

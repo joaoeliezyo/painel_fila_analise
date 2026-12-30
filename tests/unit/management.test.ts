@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {advancePersistence,workloadGroups,processCategory} from '../../src/shared/management.js';
+import {advancePersistence,workloadGroups} from '../../src/shared/management.js';
 import {QUEUE_STATUS,type QueueItem,type Run} from '../../src/shared/domain.js';
 import {Store} from '../../src/server/store.js';
 import {collect,type Source} from '../../src/collector/collector.js';
@@ -38,9 +38,6 @@ test('carga preserva processos sem tempo válido e distingue os não atribuídos
  assert.equal(groups[0].name,'Sem analista atribuído');assert.equal(groups[0].total,1);
  const ana=groups.find(group=>group.name==='Ana')!;
  assert.equal(ana.total,2);assert.equal(ana.coverage,1);assert.equal(ana.max,4);assert.deepEqual(ana.bands,[1,0,0,0,0,1]);
- assert.equal(processCategory(a),'002 — Alteração');
- assert.equal(processCategory({...a,detail:{...a.detail!,process:{'Evento REDESIM:':'Constituição'}}}),'Constituição');
- assert.equal(processCategory({...a,detail:null}),'Não informado');
 });
 
 test('API monta persistência a partir das leituras históricas e retira protocolos ausentes',async()=>{
