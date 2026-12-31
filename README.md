@@ -6,7 +6,7 @@ As atualizações são manuais por padrão. Acesse `/dados-config` diretamente n
 
 ## Interface
 
-**Todas as capturas abaixo usam dados fictícios.** Foram geradas em um container temporário com 70 protocolos `DEMO`, empresas e analistas de demonstração, sem acessar o SIGFÁCIL ou o banco real. A data de referência é fixa para permitir reproduzir as imagens.
+**Todas as capturas abaixo usam dados fictícios.** Foram geradas em um container temporário com 70 protocolos `DEMO`, empresas e analistas de demonstração, sem acessar o SIGFÁCIL ou o banco real. O cenário tem 60 processos na fila principal, 6 vinculados e 4 aguardando expediente. As capturas mostram o menu em uma única linha, com **Outros processos** sem quantitativo. A referência é 29/12/2026 às 07h30 em Fortaleza, com expediente das 08h às 18h, fins de semana ignorados e 25/12 como feriado.
 
 ### Indicadores e gráficos
 
@@ -14,20 +14,38 @@ As atualizações são manuais por padrão. Acesse `/dados-config` diretamente n
 
 ### Fila de processos
 
-Busca, filtros e acesso aos detalhes na mesma tabela. Nesta captura, a busca reduz a demonstração de 70 para nove processos; sem filtro, a paginação exibe até 20 por página.
+Busca, filtros e acesso aos detalhes na mesma tabela. Nesta captura, a busca reduz a fila principal de 60 para nove processos; sem filtro, a paginação exibe até 20 por página. Os outros dez protocolos aparecem nas filas auxiliares.
 
 ![Tabela da fila filtrada por empresas fictícias, com analistas e tempos de espera](docs/screenshots/fila-desktop.png)
 
 <details>
-<summary>Ver detalhes de um processo e a interface no celular</summary>
+<summary>Ver vinculados, entradas fora do expediente, detalhes e versão móvel</summary>
+
+### Processos vinculados
+
+Seis protocolos fictícios vinculados a três principais, com referência navegável para a análise conjunta. Eles não são contados como novas unidades nos indicadores de espera.
+
+![Seis processos fictícios vinculados, com seus respectivos principais](docs/screenshots/processos-vinculados-desktop.png)
+
+### Entradas fora do expediente
+
+Quatro processos recebidos após as 18h ou antes das 08h aguardam a abertura das 08h de 29/12, ainda com espera em zero. A tabela principal também inclui exemplos recebidos em domingo e feriado, cuja contagem começou no expediente válido seguinte.
+
+![Processos fictícios recebidos fora do horário configurado, aguardando expediente com espera em zero](docs/screenshots/aguardando-expediente-desktop.png)
 
 ### Detalhes do processo
 
 ![Modal de detalhes de um processo fictício, com movimentação, atribuição e dados da empresa](docs/screenshots/detalhes-desktop.png)
 
+O detalhe do principal mostra seus vinculados; o detalhe do vinculado explica a análise conjunta e permite acessar o principal.
+
+![Detalhe do protocolo fictício vinculado DEMO00000061 e sua relação com o principal DEMO00000001](docs/screenshots/vinculado-detalhes-desktop.png)
+
 ### Versão móvel
 
 <img src="docs/screenshots/visao-geral-mobile.png" alt="Interface móvel com dados fictícios, indicadores e gráfico por analista" width="390" />
+
+<img src="docs/screenshots/aguardando-expediente-mobile.png" alt="Fila fictícia de processos aguardando expediente em tela móvel, com rolagem horizontal da tabela" width="390" />
 
 </details>
 
@@ -126,6 +144,7 @@ Abra **http://localhost:3003** e clique em **Atualizar dados**. A demonstração
 
 | Recurso | Comportamento |
 | --- | --- |
+| Navegação | Itens alinhados em uma única linha. **Fila de processos** e **Outros processos** não exibem quantitativos no menu; o posicionamento se adapta quando **Outros processos** aparece. |
 | Indicadores | Total de protocolos, processos sem analista, maior espera e mediana. O KPI de limite só aparece quando `WAIT_LIMIT_HOURS` está configurado. |
 | Gráficos | Processos por analista, carga × espera por analista, distribuição da espera e os dez processos com maior espera. |
 | Eixos de carga × espera | Eixo vertical de 4 em 4 horas, começando em `00h`, sem minutos; eixo horizontal de 2 em 2 processos. |

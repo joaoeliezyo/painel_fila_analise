@@ -15,7 +15,7 @@ body { padding-top: var(--panel-header-height,150px); }
 .institutional-header .header-title h1 { font-size: clamp(16px,1.5vw,22px); line-height: 1.25; max-width: 260px; }
 .institutional-header .badge { display: inline-block; font-size: 11px; line-height: 16px; padding: 3px 8px; margin: 5px 0 0; }
 .institutional-header .page-navigation { grid-area: navigation; margin: 0; justify-self: center; }
-.institutional-header .page-navigation nav { justify-content: center; gap: 4px; max-width: 460px; padding: 0; }
+.institutional-header .page-navigation nav { flex-wrap: nowrap; justify-content: center; gap: 4px; width: max-content; max-width: none; padding: 0; }
 .institutional-header .page-navigation a { display: flex; align-items: center; gap: 4px; color: #e8efff; background: transparent; font-size: 14px; padding: 8px 10px; min-height: 36px; white-space: nowrap; }
 .institutional-header .page-navigation a span { margin: 0; }
 .institutional-header .page-navigation a.active { color: var(--primary); background: #fff; }
@@ -54,7 +54,8 @@ body { padding-top: var(--panel-header-height,150px); }
  .institutional-header .header-title { flex: none; }
  .institutional-header .header-title > .eyebrow,.institutional-header .header-title > h1 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
  .institutional-header .badge { max-width: 110px; font-size: 10px; line-height: 14px; }
- .institutional-header .page-navigation a { font-size: 12px; padding: 7px 8px; }
+ .institutional-header .page-navigation nav { gap: 2px; }
+ .institutional-header .page-navigation a { font-size: clamp(10px,2.8vw,12px); padding: 7px 4px; }
  .institutional-header .collection .last-update-time { font-size: 11px; }
  .institutional-header .collection-actions button.primary { font-size: 13px; padding: 8px 10px; }
 }

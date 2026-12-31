@@ -19,10 +19,25 @@ test('header fixo mantém logo de 60px, navegação central e ações à direita
  expect(await header.evaluate(element=>getComputedStyle(element).position)).toBe('fixed');
  expect((await logo.boundingBox())!.width).toBeCloseTo(60,0);
  await expect(nav.locator('a[href="#fila"]')).toHaveText('Fila de processos');
+ await expect(nav.locator('a[href="#outros-processos"]')).toHaveText('Outros processos');
+ for(const width of [1440,1280,1024,768,620,390,360,320]){
+  await page.setViewportSize({width,height:900});
+  const positions=await nav.locator('a').evaluateAll(links=>links.map(link=>link.getBoundingClientRect().y));
+  expect(Math.max(...positions)-Math.min(...positions),`Menu deve permanecer em uma linha a ${width}px`).toBeLessThan(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+ await page.setViewportSize({width:1440,height:900});
  const navigation=await nav.boundingBox(),actions=await collection.boundingBox();
  expect(Math.abs(navigation!.x+navigation!.width/2-720)).toBeLessThan(8);
  expect(actions!.x).toBeGreaterThan(navigation!.x+navigation!.width);
  expect(1440-actions!.x-actions!.width).toBeLessThan(45);
+ const withOthers=response;
+ response={...response,items:response.items.filter(item=>item.detailStatus!=='review')};
+ await page.reload();await expect(nav.locator('a')).toHaveCount(3);
+ const withoutOthers=await nav.boundingBox();
+ expect(Math.abs(withoutOthers!.x+withoutOthers!.width/2-720)).toBeLessThan(8);
+ response=withOthers;
+ await page.reload();await expect(nav.locator('a')).toHaveCount(4);
  for(const href of ['#graficos','#outros-processos','#inicio','#fila']){
   const link=nav.locator(`a[href="${href}"]`);await link.click();
   await expect(link).toHaveClass('active');await expect(link).toHaveAttribute('aria-current','location');

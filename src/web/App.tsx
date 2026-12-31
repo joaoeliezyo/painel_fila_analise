@@ -76,7 +76,7 @@ export function App() {
       <a className={activeNav==='inicio'?'active':undefined} aria-current={activeNav==='inicio'?'location':undefined} href="#inicio" onClick={()=>setActiveNav('inicio')}>Visão geral</a>
       {mainItems.length>0&&<a className={activeNav==='graficos'?'active':undefined} aria-current={activeNav==='graficos'?'location':undefined} href="#graficos" onClick={()=>setActiveNav('graficos')}>Gráficos</a>}
       <a className={activeNav==='fila'?'active':undefined} aria-current={activeNav==='fila'?'location':undefined} href="#fila" onClick={()=>setActiveNav('fila')}>Fila de processos</a>
-      {otherCount>0&&<a className={activeNav==='outros-processos'?'active':undefined} aria-current={activeNav==='outros-processos'?'location':undefined} href="#outros-processos" onClick={()=>{setActiveNav('outros-processos');revealOthers();}}>Outros processos <span>{otherCount}</span></a>}
+      {otherCount>0&&<a className={activeNav==='outros-processos'?'active':undefined} aria-current={activeNav==='outros-processos'?'location':undefined} href="#outros-processos" onClick={()=>{setActiveNav('outros-processos');revealOthers();}}>Outros processos</a>}
     </nav></div>
     <section className="collection" aria-label="Estado da coleta">
       <CollectionStatus updatedAt={snapshot?.run?.completedAt} timezone={timezone} working={!!collecting} error={headerFailure} errorAt={headerFailureAt} warning={headerWarning} progress={update?.message}/>
