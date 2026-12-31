@@ -6,7 +6,7 @@ O arquivo [compose.yaml](../compose.yaml) destina-se a **Docker Standalone**, co
 
 ## Testar neste computador, somente com Docker
 
-O complemento [compose.local.yaml](../compose.local.yaml) constrói a imagem e monta `./data` e `./.auth/credentials.json`, reutilizando a fila e as credenciais existentes. Encerre o servidor Node local antes de iniciar o container com o mesmo banco. Esses arquivos continuam fora da imagem.
+O complemento [compose.local.yaml](../compose.local.yaml) constrói a imagem e monta `./data` e `./config/painel.json`, reutilizando o banco com a fila, as configurações e as credenciais criptografadas. A chave persiste no volume separado `painel-keys`. Encerre o servidor Node local antes de iniciar o container com o mesmo banco. Esses arquivos continuam fora da imagem.
 
 Na raiz do projeto, crie um `.env` com as configurações locais abaixo (sem usuário ou senha):
 
@@ -16,7 +16,7 @@ COMPOSE_PROJECT_NAME=painel-fila-analise
 PANEL_ORIGIN=http://localhost:3001
 ```
 
-Com `data/` e `.auth/credentials.json` já preparados:
+Com `data/` já preparado:
 
 ```bash
 docker compose up -d --build --wait
@@ -55,7 +55,7 @@ O contexto de build tem uma lista explícita de arquivos permitidos. Bancos, `.a
 
 A stack principal inicia sem arquivo de credenciais no host. Após iniciar o serviço, acesse `/dados-config` diretamente na barra do navegador e cadastre usuário e senha. Eles são cifrados no banco; a chave fica no volume `painel-keys`, separado de `painel-data`.
 
-Para migrar uma instalação antiga, mantenha temporariamente a montagem somente para leitura de suas credenciais no caminho indicado por `SIGFACIL_CREDENTIALS_FILE`. O servidor migra credenciais válidas na inicialização. Após validar o cadastro protegido, remova a montagem e o arquivo legado sob controle do operador. A stack local mantém essa montagem para compatibilidade.
+Para migrar uma instalação antiga, mantenha temporariamente a montagem somente para leitura de suas credenciais no caminho indicado por `SIGFACIL_CREDENTIALS_FILE`. O servidor migra credenciais válidas na inicialização. Após validar o cadastro protegido, remova a montagem e o arquivo legado sob controle do operador. As stacks atuais não incluem essa montagem por padrão; ela é necessária apenas durante uma importação legada.
 
 ## 3. Criar a stack no Portainer
 

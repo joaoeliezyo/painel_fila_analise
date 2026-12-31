@@ -28,9 +28,17 @@ coverage/
 *.db-wal
 *.db-shm
 *.db-journal
-/.auth/
+.auth/
 /backups/
 /painel-data*.tar.gz
+/painel-keys*.tar.gz
+*.key
+*.pem
+*.p12
+*.pfx
+keys/
+storageState.json
+storage-state.json
 
 # Configurações privadas; modelos continuam versionados
 .env

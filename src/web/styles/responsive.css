@@ -17,9 +17,6 @@
   .filters {
     grid-template-columns: 1fr 1fr;
   }
-  .header-content {
-    gap: 16px;
-  }
   .badge {
     max-width: 160px;
   }
@@ -33,21 +30,8 @@
     padding-left: 16px;
     padding-right: 16px;
   }
-  .header-content {
-    flex-wrap: wrap;
-    padding-top: 16px;
-    padding-bottom: 16px;
-  }
-  .brand img {
-    width: 58px;
-    height: 51px;
-  }
   .header-title {
     min-width: 200px;
-  }
-  .header-title h1 {
-    font-size: 22px;
-    line-height: 30px;
   }
   .eyebrow {
     font-size: 12px;
@@ -196,10 +180,6 @@
   }
   .header-title {
     min-width: 0;
-  }
-  .header-title h1 {
-    font-size: 24px;
-    line-height: 30px;
   }
   .line-chart {
     overflow-x: auto;

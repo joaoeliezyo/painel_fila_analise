@@ -57,16 +57,14 @@ Requer Docker com Docker Compose. A imagem inclui **Node.js 24, Chromium e a int
 
 Execute os comandos na raiz do projeto.
 
-### 1. Preparar o banco e as credenciais locais
+### 1. Preparar o diretório de dados
 
 ```bash
-mkdir -p data .auth
-chmod 700 data .auth
-# Cria o modelo somente se ainda não existir; preserva credenciais já configuradas.
-[ -f .auth/credentials.json ] || install -m 600 config/credentials.example.json .auth/credentials.json
+mkdir -p data
+chmod 700 data
 ```
 
-O arquivo local acima é apenas uma compatibilidade da stack local e pode permanecer com os campos vazios. Cadastre usuário, senha, URLs e calendário em `/dados-config` depois de iniciar o serviço. Credenciais legadas válidas são migradas automaticamente para o armazenamento criptografado; a senha cadastrada pelo formulário não é devolvida ao navegador.
+Cadastre usuário, senha, URLs e calendário em `/dados-config` depois de iniciar o serviço. As stacks local e principal iniciam sem arquivo de credenciais em texto aberto; a senha cadastrada pelo formulário é criptografada e não é devolvida ao navegador. Para importar uma instalação legada, consulte [config/README.md](config/README.md).
 
 ### 2. Configurar o Compose
 
@@ -78,7 +76,7 @@ COMPOSE_PROJECT_NAME=painel-fila-analise
 PANEL_ORIGIN=http://localhost:3001
 ```
 
-O complemento `compose.local.yaml` monta `./data`, o arquivo inicial `./config/painel.json` e as credenciais legadas de `./.auth/credentials.json`. O banco e as configurações salvas permanecem em `data/real.sqlite`; a chave de criptografia fica no volume separado `painel-keys`. Encerre qualquer servidor Node local que esteja usando esse banco antes de iniciar o container.
+O complemento `compose.local.yaml` monta somente `./data` e o arquivo inicial `./config/painel.json`. O banco e as configurações salvas permanecem em `data/real.sqlite`; a chave de criptografia fica no volume separado `painel-keys`. Encerre qualquer servidor Node local que esteja usando esse banco antes de iniciar o container.
 
 O Compose usa os resolvedores DNS `1.1.1.1` e `8.8.8.8`. Em redes que exigem DNS interno, defina `PANEL_DNS_PRIMARY` e `PANEL_DNS_SECONDARY` no `.env` com os endereços da organização.
 
@@ -115,7 +113,7 @@ Digite `http://localhost:3001/dados-config` na barra de endereço. A página nã
 | Dias da semana no calendário | Selecionar um dia, como sábado, exclui todas as suas ocorrências da contagem. |
 | Datas específicas no calendário | Selecionar uma data exclui somente aquele dia. Use para feriados e outras suspensões; nenhum feriado é presumido automaticamente. |
 
-Clique em **Salvar configurações** para aplicar as alterações imediatamente, sem reiniciar ou reconstruir o container. A configuração fica no SQLite e é preservada após reinícios. O arquivo `config/painel.json` fornece os valores iniciais; depois de persistida a configuração, as alterações devem ser feitas pela página.
+Clique em **Salvar configurações** para aplicar as alterações imediatamente, sem reiniciar ou reconstruir o container. A configuração fica no SQLite e é preservada após reinícios. O arquivo `config/painel.json` fornece valores iniciais neutros, com atualização manual e sem feriados específicos; depois de persistida a configuração, as alterações devem ser feitas pela página.
 
 A primeira coleta automática acontece após o intervalo contado a partir do salvamento ou da inicialização do servidor. Se já houver uma coleta em andamento, o disparo é ignorado. O calendário restringe o cálculo da espera, não os horários da coleta. O botão **Atualizar dados** continua disponível; durante uma coleta, o salvamento das configurações fica bloqueado. A demonstração não realiza coleta automática no SIGFÁCIL.
 

@@ -4,10 +4,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { connectionConfig } from '../../src/collector/config.js';
+import { readPanelConfig } from '../../src/config/panel.js';
 import { safeUrl } from '../../src/collector/collector.js';
 import { Store } from '../../src/server/store.js';
 
 test('coleta usa um único destino e separa somente os dados fictícios',()=>{
+ const defaults=readPanelConfig({});
+ assert.equal(defaults.autoUpdateMinutes,null);
+ assert.deepEqual(defaults.calendar.holidays,[]);
  const c=connectionConfig('real',{});
  assert.equal(c.loginUrl,'https://autenticacao.piauidigital.pi.gov.br/');
  assert.equal(c.databasePath,'data/real.sqlite');

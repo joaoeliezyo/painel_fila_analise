@@ -12,23 +12,12 @@
   border-bottom: 1px solid var(--primary);
 }
 
-.header-content {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding-top: 20px;
-  padding-bottom: 20px;
-  min-height: 116px;
-}
-
 .brand {
   display: flex;
   flex-shrink: 0;
 }
 
 .brand img {
-  width: 76px;
-  height: 66px;
   object-fit: contain;
 }
 

@@ -2,7 +2,7 @@
 
 A demonstração está implementada e o mapa de leitura foi inspecionado em sessão autenticada assistida. Não houve confirmação de API, exportação ou relatório oficial. Confirme se uma fonte oficial fornece a fila completa e os campos do escopo. Se existir, ela deve ser preferida ao navegador.
 
-As atualizações permanecem **manuais durante os testes**, pelo botão **Atualizar dados**. Nenhum agendamento foi criado ou habilitado. O intervalo futuro de três horas em dias úteis será configurado somente após a validação manual.
+Durante uma validação assistida, mantenha o intervalo vazio em `/dados-config` para usar apenas **Atualizar dados**. A aplicação também permite coleta automática por intervalo em minutos, com execução no servidor e sem sobreposição; habilite-a conforme a operação desejada. O calendário restringe a contagem da espera, não os horários da coleta.
 
 ## O que é necessário confirmar
 
@@ -15,7 +15,7 @@ Forneça somente HTML **anonimizado**, com rótulos e estrutura preservados, dos
 
 Remova nomes reais, documentos, endereços, números de protocolo, tokens, URLs de sessão, scripts de autenticação, cookies e quaisquer credenciais. Preserve apenas a estrutura necessária. Uma sessão assistida com perfil autorizado é outra opção. Não envie credenciais ou cookies.
 
-`tests/fixtures/selectors.synthetic.json` e `tests/fixtures/detail.synthetic.html` ilustram o contrato do adaptador. **São seletores inventados para testes**, não seletores validados do SIGFÁCIL. Crie o mapa real fora do repositório após inspeção assistida.
+`tests/fixtures/selectors.synthetic.json` e `tests/fixtures/detail.synthetic.html` ilustram o contrato do adaptador. **São seletores inventados para testes**, não seletores validados do SIGFÁCIL. O mapa observado padrão está em `config/selectors.sigfacil.json`; ajuste-o somente após inspeção autorizada se o DOM mudar, sem incluir dados reais de processos ou de sessão no arquivo.
 
 ## Contrato do mapa de seletores
 
@@ -29,7 +29,7 @@ Use seletores ancorados em rótulos, cabeçalhos e blocos. Campos de total/pági
 
 ## Atualização pela aplicação
 
-Preencha `.auth/credentials.json` com `username` e `password` do usuário de leitura. O arquivo local é ignorado pelo Git, não é publicado e é lido a cada nova atualização. Seu modelo sem valores está em `config/credentials.example.json`; o caminho pode ser alterado por `SIGFACIL_CREDENTIALS_FILE`.
+Cadastre o usuário e a senha de leitura em `/dados-config`, acessando o endereço completo diretamente pelo navegador. As credenciais são cifradas no banco e a chave persiste separadamente. As stacks atuais dispensam arquivo de credenciais em texto aberto. `config/credentials.example.json` e `SIGFACIL_CREDENTIALS_FILE` existem apenas para importar instalações legadas; consulte `config/README.md` antes de usar essa opção.
 
 Inicie com `npm start`, abra `http://127.0.0.1:3001` e clique em **Atualizar dados**. O servidor abre um navegador headless com contexto temporário, preenche o formulário observado no site oficial e confirma o acesso ao formulário da fila. O mapa da autenticação fica em `config/selectors.login.json`; `SIGFACIL_LOGIN_SELECTORS` permite substituí-lo.
 
@@ -53,9 +53,9 @@ O painel apresenta preparação, autenticação, leitura da lista, leitura dos d
 
 **Cancelar atualização** interrompe os navegadores e mantém a última lista válida. A releitura de detalhe pelo painel também é automática. Falhas na autenticação não são repetidas indefinidamente. CAPTCHA ou validação adicional são relatados, sem tentativa de contorno.
 
-A API não recebe nem devolve as credenciais e não oferece rota para baixá-las. O service worker contém somente arquivos públicos da interface. A senha fica no arquivo local solicitado; cookies e estado de sessão não são exportados para disco pelo coletor. Erros de Playwright são substituídos por mensagens que não incluem valores preenchidos.
+A API administrativa recebe as credenciais no salvamento e nunca devolve a senha. As credenciais são cifradas com AES-256-GCM; preserve o banco e a chave privada em backups separados. O service worker contém somente arquivos públicos da interface e exclui a página administrativa. Cookies e estado de sessão não são exportados para disco pelo coletor. Erros de Playwright são substituídos por mensagens que não incluem valores preenchidos. Restrinja `/dados-config` e `/api/config` por rede administrativa ou gateway autenticado.
 
-A tela pública de login foi inspecionada para identificar os campos. Os testes usam credenciais fictícias e páginas sintéticas; o login com o novo usuário de consulta depende do preenchimento do arquivo local pelo operador.
+A tela pública de login foi inspecionada para identificar os campos. Os testes usam credenciais fictícias e páginas sintéticas; o login com um usuário de consulta depende de seu cadastro em `/dados-config`.
 
 ## Alternativa administrativa por terminal
 
@@ -94,11 +94,11 @@ A consulta não altera processos. A qualidade da coleta deve ser conferida compa
 
 ## Configuração única das URLs e leitura
 
-Edite `config/painel.json`, com URLs, intervalo e calendário (consulte `config/README.md`). Não há destinos separados para produção e homologação. `PANEL_CONFIG_FILE` permite selecionar outro arquivo com o mesmo formato; `SIGFACIL_LOGIN_URL` e `SIGFACIL_LIST_URL` continuam como substituições pontuais.
+Configure URLs, intervalo e calendário em `/dados-config` (consulte `config/README.md`). `config/painel.json` fornece apenas os valores iniciais neutros, antes da configuração persistida. Não há destinos separados para produção e homologação. `PANEL_CONFIG_FILE` permite selecionar outro arquivo com o mesmo formato; `SIGFACIL_LOGIN_URL` e `SIGFACIL_LIST_URL` continuam como substituições pontuais.
 
 O mapa padrão é `config/selectors.sigfacil.json`, com seletores e formatos observados na sessão assistida. `SIGFACIL_SELECTORS` permite usar outro mapa se o DOM mudar. O arquivo contém somente regras de leitura, sem dados dos processos ou credenciais.
 
-Cada atualização pela aplicação cria uma sessão nova e autentica com o arquivo local, inclusive em retries. Se a sessão expirar, clique novamente em Atualizar dados. O navegador é encerrado ao concluir ou falhar; cookies e estado de autenticação não são exportados.
+Cada atualização pela aplicação cria uma sessão nova e autentica com as credenciais protegidas cadastradas no painel, inclusive em retries. Se a sessão expirar, clique novamente em Atualizar dados. O navegador é encerrado ao concluir ou falhar; cookies e estado de autenticação não são exportados.
 
 ```bash
 npm run collect

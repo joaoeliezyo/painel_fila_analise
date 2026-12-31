@@ -1,8 +1,6 @@
 /* Keep the operating view concise; details remain available on demand. */
-.header-content { min-height: 82px; padding-top: 14px; padding-bottom: 14px; gap: 16px; }
-.brand img { width: 54px; height: 47px; }
 .header-title .eyebrow { font-size: 11px; margin-bottom: 0; }
-.header-title h1 { font-size: 26px; line-height: 32px; margin: 0; }
+.header-title h1 { margin: 0; }
 main { padding-top: 18px; }
 .page-navigation { margin-bottom: 16px; }
 .page-navigation nav { border: 0; background: transparent; padding: 0; gap: 8px; }
@@ -51,9 +49,6 @@ main { padding-top: 18px; }
 .queue .panel-title p { font-size: 13px; }
 .queue td { padding: 12px; }
 @media (max-width: 740px) {
-  .header-content { min-height: 72px; gap: 12px; }
-  .brand img { width: 44px; height: 39px; }
-  .header-title h1 { font-size: 22px; line-height: 27px; }
   .badge { margin-left: 0; font-size: 12px; padding: 4px 10px; }
   .page-navigation a { font-size: 13px; padding: 8px; }
   .page-navigation nav { justify-content: flex-start; gap: 2px; }

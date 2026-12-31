@@ -10,8 +10,6 @@ export interface ConnectionConfig {
   databasePath: string;
   executablePath?: string;
 }
-export const DEFAULT_URLS_FILE = 'config/painel.json';
-
 type ServiceUrls = Pick<ConnectionConfig, 'loginUrl' | 'listingUrl'>;
 
 function readServiceUrls(path: string): ServiceUrls {

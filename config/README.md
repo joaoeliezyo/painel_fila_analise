@@ -24,7 +24,7 @@ As credenciais são protegidas com **AES-256-GCM**, usando um nonce aleatório e
 
 Proteja e faça backup da chave separadamente. Sem a chave original não é possível recuperar as credenciais cifradas. Administradores com acesso ao servidor, à chave e ao banco podem ler as credenciais; criptografia em repouso não protege contra acesso administrativo ao processo em execução.
 
-O arquivo legado `.auth/credentials.json` (ou `SIGFACIL_CREDENTIALS_FILE`) é usado somente enquanto não houver credenciais cifradas. Na inicialização do servidor, credenciais legadas válidas são migradas para o armazenamento protegido se não houver coleta em andamento. O salvamento do formulário também realiza essa migração, se necessária. A stack principal pode iniciar sem arquivo de credenciais; preencha o formulário. O complemento local mantém a montagem legada para compatibilidade com esta instalação. O arquivo legado não é alterado nem excluído automaticamente. Depois de validar o cadastro, o operador pode remover o arquivo e sua montagem da stack.
+O arquivo legado `.auth/credentials.json` (ou `SIGFACIL_CREDENTIALS_FILE`) é usado somente enquanto não houver credenciais cifradas. Na inicialização do servidor, credenciais legadas válidas são migradas para o armazenamento protegido se não houver coleta em andamento. O salvamento do formulário também realiza essa migração, se necessária. As stacks principal e local iniciam sem arquivo de credenciais em texto aberto; preencha o formulário. Para importar uma instalação legada, monte temporariamente o arquivo somente para leitura no caminho indicado por `SIGFACIL_CREDENTIALS_FILE`, reinicie o servidor e confirme o cadastro protegido. Em seguida, remova essa montagem, recrie o container e remova o arquivo legado. O servidor não exclui arquivos de importação automaticamente.
 
 A página e a API usam `Cache-Control: no-store`. A página recebe `noindex, nofollow` e não é armazenada pelo service worker. A senha não vai para a API da fila, localStorage ou logs de requisição.
 
@@ -32,7 +32,7 @@ A página e a API usam `Cache-Control: no-store`. A página recebe `noindex, nof
 
 ## Arquivo de inicialização e seletores
 
-`config/painel.json` agora fornece somente os valores iniciais, quando ainda não há configurações salvas no banco. `PANEL_CONFIG_FILE` seleciona outro arquivo inicial. Depois do primeiro salvamento pela página, os valores persistidos têm precedência e dispensam editar o arquivo ou reiniciar o container.
+`config/painel.json` fornece somente valores iniciais neutros, quando ainda não há configurações salvas no banco: atualização manual, expediente 08h–18h, sábado e domingo ignorados e nenhum feriado específico. `PANEL_CONFIG_FILE` seleciona outro arquivo inicial. Depois do primeiro salvamento pela página, os valores persistidos têm precedência e dispensam editar o arquivo ou reiniciar o container.
 
 O formato inicial continua aceitando `autoUpdateMinutes: ""`, dias da semana em `excludedWeekdays` (0 domingo a 6 sábado) e feriados em `dd/mm/aa`, `(dd-dd)/mm/aa` ou `(dd,dd,dd)/mm/aa`, com anos 2000–2099. O fuso precisa ser Fortaleza. A página apresenta as datas em calendário, sem exigir a digitação desses formatos.
 
