@@ -6,6 +6,9 @@ services:
     init: true
     stop_grace_period: 60s
     shm_size: 1gb
+    dns:
+      - ${PANEL_DNS_PRIMARY:-1.1.1.1}
+      - ${PANEL_DNS_SECONDARY:-8.8.8.8}
     read_only: true
     security_opt:
       - no-new-privileges:true

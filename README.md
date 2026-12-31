@@ -60,7 +60,9 @@ COMPOSE_PROJECT_NAME=painel-fila-analise
 PANEL_ORIGIN=http://localhost:3001
 ```
 
-O complemento `compose.local.yaml` monta `./data` e `./.auth/credentials.json`. Dessa forma, o container reutiliza os dados locais e preserva o banco após ser recriado. Encerre qualquer servidor Node local que esteja usando esse banco antes de iniciar o container.
+O complemento `compose.local.yaml` monta `./data`, o arquivo inicial `./config/painel.json` e as credenciais legadas de `./.auth/credentials.json`. O banco e as configurações salvas permanecem em `data/real.sqlite`; a chave de criptografia fica no volume separado `painel-keys`. Encerre qualquer servidor Node local que esteja usando esse banco antes de iniciar o container.
+
+O Compose usa os resolvedores DNS `1.1.1.1` e `8.8.8.8`. Em redes que exigem DNS interno, defina `PANEL_DNS_PRIMARY` e `PANEL_DNS_SECONDARY` no `.env` com os endereços da organização.
 
 ### 3. Iniciar e acompanhar
 
@@ -80,7 +82,30 @@ docker compose down
 
 Após alterar código ou imagens em `public/`, execute novamente `docker compose up -d --build --wait` e recarregue a página. O build versiona as URLs dos favicons, dos ícones de instalação e do manifesto pelo conteúdo.
 
-Para implantação em outro servidor, Portainer, registry, proxy HTTPS e backup, consulte [Docker e Portainer](docs/DOCKER.md). A stack sem o complemento local utiliza um volume Docker para SQLite.
+Para implantação em outro servidor, Portainer, registry, proxy HTTPS e backup, consulte [Docker e Portainer](docs/DOCKER.md). A stack sem o complemento local utiliza volumes Docker separados para SQLite e para a chave e permite cadastrar as credenciais pelo formulário, sem preparar um arquivo de senha no host.
+
+## Configurar pelo navegador
+
+Digite `http://localhost:3001/dados-config` na barra de endereço. A página não possui links de entrada no painel. Em outra instalação, use a origem correspondente, mantendo o caminho `/dados-config`.
+
+| Campo | Como funciona |
+| --- | --- |
+| URLs de login e consulta | Devem usar HTTPS. A URL de consulta precisa ter caminho iniciado por `/sigfacil/`. |
+| Usuário e senha | Credenciais utilizadas pelo servidor para entrar no SIGFÁCIL. Deixar a senha vazia mantém a senha já cadastrada. |
+| Intervalo em minutos | Vazio mantém somente a atualização manual. Um inteiro positivo, como `30`, habilita a coleta automática, mesmo sem navegador aberto. |
+| Horário inicial e final | Define o expediente no mesmo dia. O fuso é sempre **America/Fortaleza**, sem opção de alteração. |
+| Dias da semana no calendário | Selecionar um dia, como sábado, exclui todas as suas ocorrências da contagem. |
+| Datas específicas no calendário | Selecionar uma data exclui somente aquele dia. Use para feriados e outras suspensões; nenhum feriado é presumido automaticamente. |
+
+Clique em **Salvar configurações** para aplicar as alterações imediatamente, sem reiniciar ou reconstruir o container. A configuração fica no SQLite e é preservada após reinícios. O arquivo `config/painel.json` fornece os valores iniciais; depois de persistida a configuração, as alterações devem ser feitas pela página.
+
+A primeira coleta automática acontece após o intervalo contado a partir do salvamento ou da inicialização do servidor. Se já houver uma coleta em andamento, o disparo é ignorado. O calendário restringe o cálculo da espera, não os horários da coleta. O botão **Atualizar dados** continua disponível; durante uma coleta, o salvamento das configurações fica bloqueado. A demonstração não realiza coleta automática no SIGFÁCIL.
+
+Com expediente das 08h às 18h e fins de semana ignorados, uma movimentação na sexta às 16h soma **2h** até as 18h. Na segunda às 10h, a espera chega a **4h**. Se segunda for feriado, a contagem retoma apenas na terça às 8h. Movimentações fora do expediente começam a contar na próxima abertura válida. Indicadores, filtros, ordenação, gráficos e histórico usam esse calendário.
+
+As credenciais são criptografadas com **AES-256-GCM**. A senha não é devolvida ao formulário; a chave fica em `/app/keys/painel.key`, no volume `painel-keys`, com permissão `0600`. Credenciais legadas válidas são migradas na inicialização quando não há coleta em andamento. O arquivo legado é preservado; após validar a migração, o operador pode remover o arquivo e sua montagem.
+
+**Preserve o banco e a chave original nos backups.** Sem a chave, as credenciais criptografadas não podem ser recuperadas. Não use `docker compose down -v` para uma parada normal, pois essa opção remove os volumes. Administradores com acesso ao banco e à chave ainda podem ler as credenciais. Consulte os detalhes de persistência em [config/README.md](config/README.md).
 
 ## Testar com dados fictícios
 
@@ -103,6 +128,7 @@ Abra **http://localhost:3003** e clique em **Atualizar dados**. A demonstração
 | --- | --- |
 | Indicadores | Total de protocolos, processos sem analista, maior espera e mediana. O KPI de limite só aparece quando `WAIT_LIMIT_HOURS` está configurado. |
 | Gráficos | Processos por analista, carga × espera por analista, distribuição da espera e os dez processos com maior espera. |
+| Eixos de carga × espera | Eixo vertical de 4 em 4 horas, começando em `00h`, sem minutos; eixo horizontal de 2 em 2 processos. |
 | Seleção de analista | Clicar no nome ou ponto do gráfico filtra a tabela principal, limpa os filtros anteriores e retorna à primeira página. |
 | Tabela | Ordenação por maior espera, busca por protocolo/empresa e 20 processos por página. Faixa de espera e atribuição ficam em **Mais filtros**. |
 | Detalhes | Resumo, última movimentação, última atribuição e dados do processo e da empresa. Cabeçalho e acesso ao SIGFÁCIL permanecem visíveis durante a rolagem. |
@@ -119,7 +145,7 @@ A referência de horário vem do servidor. O fuso é sempre Fortaleza. Os horár
 
 ## Coleta e configuração
 
-O filtro da consulta é **Aguardando Análise Singular · Protocolado: Sim**. Configure os destinos e as credenciais em `/dados-config`, o login em [selectors.login.json](config/selectors.login.json) e a extração em [selectors.sigfacil.json](config/selectors.sigfacil.json).
+O filtro da consulta é **Aguardando Análise Singular · Protocolado: Sim**. Configure os destinos e as credenciais em `/dados-config`. Os arquivos técnicos [selectors.login.json](config/selectors.login.json) e [selectors.sigfacil.json](config/selectors.sigfacil.json) definem os campos de autenticação e os seletores usados na leitura das páginas.
 
 A autenticação ocorre em segundo plano. As páginas e os detalhes são lidos em sequência; protocolos repetidos entre páginas são deduplicados, prevalecendo a última ocorrência observada. Falhas individuais recebem uma tentativa adicional ao fim da passagem. Sessão expirada e indisponibilidade geral interrompem a operação.
 
@@ -131,12 +157,13 @@ Processos novos recebem leitura completa. Para processos com dados fixos já val
 | --- | --- |
 | `SIGFACIL_PROFILE` | `real` por padrão; `demo` utiliza somente dados fictícios. |
 | `DATABASE_PATH` | Caminho do SQLite. Coleta real e demonstração exigem bancos separados. |
-| `SIGFACIL_CREDENTIALS_FILE` | Caminho do arquivo privado com `username` e `password`. |
+| `SIGFACIL_CREDENTIALS_FILE` | Arquivo legado de credenciais, usado enquanto não houver credenciais criptografadas no banco. |
 | `PANEL_CONFIG_FILE` | Valores iniciais antes do primeiro salvamento pela página; padrão `config/painel.json`. |
 | `PANEL_KEY_FILE` | Chave privada de proteção das credenciais; no Docker, `/app/keys/painel.key`. |
 | `SIGFACIL_URLS_FILE` | Compatibilidade com arquivo antigo contendo somente URLs. |
 | `SIGFACIL_LOGIN_SELECTORS` / `SIGFACIL_SELECTORS` | Mapas alternativos de autenticação e leitura. |
-| `TZ` | Fuso dos logs do container. O fuso do cálculo é definido em `config/painel.json`. |
+| `TZ` | Fuso dos logs do container. O cálculo da espera usa sempre `America/Fortaleza`. |
+| `PANEL_DNS_PRIMARY` / `PANEL_DNS_SECONDARY` | DNS do container no Compose; padrões `1.1.1.1` e `8.8.8.8`. |
 | `WAIT_LIMIT_HOURS` | Limite opcional em horas. Sem valor, nenhum SLA é presumido. |
 | `HOST` / `PORT` | Escuta do servidor; na execução direta, o padrão é `127.0.0.1:3001`. |
 | `ALLOWED_ORIGINS` | Origens adicionais autorizadas a enviar comandos, separadas por vírgulas. |
@@ -155,7 +182,7 @@ npm run build
 npm start
 ```
 
-Abra **http://127.0.0.1:3001**, com as credenciais locais já configuradas. Se houver Chrome em `/opt/google/chrome/chrome`, o coletor pode utilizá-lo quando o navegador gerenciado não estiver disponível. Também é possível indicar outro executável pela variável correspondente.
+Abra **http://127.0.0.1:3001** e cadastre o acesso e o calendário digitando `http://127.0.0.1:3001/dados-config` na barra do navegador. Fora do Docker, a chave fica por padrão no subdiretório `keys/` junto ao diretório do banco; `PANEL_KEY_FILE` permite escolher outro local privado. Se houver Chrome em `/opt/google/chrome/chrome`, o coletor pode utilizá-lo quando o navegador gerenciado não estiver disponível. Também é possível indicar outro executável pela variável correspondente.
 
 Para desenvolvimento com recarga automática da interface, execute `npm run dev` e abra **http://127.0.0.1:5173**. API e build de produção usam 3001. Evite iniciar o servidor local e o container com o mesmo banco.
 
@@ -169,7 +196,7 @@ SIGFACIL_PROFILE=demo DATABASE_PATH=data/demo.sqlite npm start
 ### Comandos administrativos
 
 ```bash
-npm run collect                       # Coleta com login manual no terminal
+npm run collect                       # Abre o navegador para login manual; confirmação no terminal
 npm run collect -- --retry PROTOCOLO   # Releitura de um protocolo
 npm run collect -- --verify            # Coleta com conferência independente
 npm run benchmark:collection -- optimized
@@ -183,12 +210,12 @@ Após instalar as dependências:
 
 ```bash
 npm run typecheck
-npm test
+PANEL_CONFIG_FILE=tests/fixtures/painel.settings.json npm test
 npm run build
-npm run test:e2e
+PANEL_CONFIG_FILE=tests/fixtures/painel.settings.json npm run test:e2e
 ```
 
-Os testes de navegador usam dados sintéticos e um banco temporário exclusivo. A API de testes escuta na porta **3002**; `E2E_PORT` permite escolher outra porta. Capturas de testes ficam em `test-results/`, fora do Git. As imagens do README ficam em `docs/screenshots/` e são versionadas.
+O arquivo de configuração sintético mantém os testes independentes do calendário e do intervalo usados na instalação real. Os testes de navegador usam dados sintéticos, banco e chave temporários exclusivos. A API de testes escuta na porta **3002**; `E2E_PORT` permite escolher outra porta. Capturas de testes ficam em `test-results/`, fora do Git. As imagens do README ficam em `docs/screenshots/` e são versionadas.
 
 Para validar uma imagem Docker construída:
 
@@ -198,16 +225,31 @@ node scripts/smoke-docker.mjs painel-fila-analise:local
 
 O teste cria e remove sua própria stack temporária com dados fictícios, verificando healthcheck, origens, Chromium, interface, persistência e recuperação de bloqueios. Não acessa o SIGFÁCIL nem o banco real.
 
+## Diagnosticar falhas de acesso ao SIGFÁCIL
+
+Se o login manual funcionar, mas a atualização do painel falhar antes de carregar a autenticação, verifique a resolução DNS dentro do container:
+
+```bash
+docker compose exec -T painel node --input-type=module -e 'import dns from "node:dns/promises"; console.log(await dns.lookup("autenticacao.piauidigital.pi.gov.br"));'
+```
+
+Erros como `EAI_AGAIN` indicam falha de resolução de nomes e podem impedir o acesso antes do envio das credenciais. Confira `PANEL_DNS_PRIMARY` e `PANEL_DNS_SECONDARY` no `.env`; após mudar esses valores, aplique com `docker compose up -d --wait`. Consulte [Docker e Portainer](docs/DOCKER.md) para configuração em redes internas.
+
+Se a página de login carregar, confira as URLs e o usuário em `/dados-config`. A senha vazia nesse formulário significa **manter a senha cadastrada**. Para substituí-la, informe a nova senha e salve. Validações adicionais exigidas pelo site também podem impedir a autenticação em segundo plano.
+
 ## PWA e acesso
 
 O build de produção registra um service worker para abrir a interface offline. **Dados dos processos, respostas da API, credenciais e sessões não são armazenados nesse cache.** Sem conexão com a API, o painel informa indisponibilidade e não apresenta uma fila antiga a partir do cache offline.
 
-O painel não tem autenticação própria. Para acesso além da máquina local, configure rede controlada ou um gateway com autenticação/autorização e HTTPS. A instalação do PWA em dispositivos remotos exige um contexto seguro. Cookies e credenciais do SIGFÁCIL não são retornados pela API; a sessão autenticada fica na memória do navegador da coleta.
+O painel não tem autenticação própria. Restrinja tanto `/dados-config` quanto `/api/config` por rede administrativa, VPN ou gateway com autenticação/autorização e HTTPS; uma rota sem links não controla quem pode acessá-la. A página administrativa e sua API usam `Cache-Control: no-store`, e a página é excluída do cache offline e recebe `noindex, nofollow`.
+
+A instalação do PWA em dispositivos remotos exige um contexto seguro. A senha e os cookies de sessão do SIGFÁCIL não são retornados pela API; o formulário recebe apenas o usuário e a indicação de que existe uma senha cadastrada. A sessão autenticada fica na memória do navegador da coleta.
 
 ## Estrutura do projeto
 
 - `src/collector/`: autenticação, consulta, leitura das seções, fonte de demonstração e CLI.
-- `src/server/`: API, configuração HTTP, controle de atualização e persistência SQLite.
+- `src/config/`: leitura e validação dos valores iniciais de configuração.
+- `src/server/`: API, agendamento, proteção de credenciais, controle de atualização e persistência SQLite.
 - `src/shared/`: tipos, regras de espera, vínculos e agregações.
 - `src/web/`: interface React e estilos.
 - `public/`: logo, ícones e manifesto; incorporados à imagem durante o build.

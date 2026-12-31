@@ -66,6 +66,8 @@ Em **Stacks → Add stack → Web editor**, cole o conteúdo de [compose.yaml](.
 | `PANEL_IMAGE` | `painel-fila-analise:local` | Imagem já disponível no host ou registry. |
 | `PANEL_ORIGIN` | `https://painel.exemplo.gov.br` | Obrigatória: origem exata utilizada no navegador, incluindo a porta se houver. Pode receber origens separadas por vírgulas. |
 | `PANEL_PORT` | `3001` | Porta publicada no host; a porta interna continua 3001. |
+| `PANEL_DNS_PRIMARY` | `1.1.1.1` | Resolvedor DNS primário usado pelo container. |
+| `PANEL_DNS_SECONDARY` | `8.8.8.8` | Resolvedor DNS secundário usado pelo container. |
 | `PANEL_BIND_ADDRESS` | `127.0.0.1` | Interface do host. Use o IP da rede interna ou `0.0.0.0` para acesso pela rede. |
 | `WAIT_LIMIT_HOURS` | vazio | Opcional; sem valor, não define limite/SLA. |
 
@@ -76,6 +78,8 @@ Clique em **Deploy the stack** e aguarde o container ficar `healthy`. A stack us
 O painel não possui autenticação própria. Para disponibilizá-lo fora da máquina, use uma rede com acesso controlado ou um proxy com autenticação/autorização e HTTPS. Se o proxy estiver em outro container, conecte ambos à mesma rede Docker e encaminhe para `painel:3001`; o bind em loopback do host pode continuar como está. Configure `PANEL_ORIGIN` com a URL HTTPS externa. O proxy deve preservar o cabeçalho `Origin`; não é necessário habilitar `trust proxy`. A aplicação é servida na raiz do domínio, não em um subcaminho.
 
 O host/container também precisa alcançar as URLs HTTPS de login e consulta do SIGFÁCIL. A configuração é feita em `/dados-config`, digitando o endereço completo no navegador. As alterações ficam no banco e entram em vigor sem reinício. O arquivo `config/painel.json` fornece os valores iniciais. O volume `painel-keys` persiste a chave das credenciais separadamente do banco; faça backup seguro dessa chave. Restrinja `/dados-config` e `/api/config` por autenticação ou rede administrativa. A configuração e os seletores padrão vão na imagem; para substituí-los, monte arquivos somente para leitura e configure `PANEL_CONFIG_FILE`, `SIGFACIL_SELECTORS` ou `SIGFACIL_LOGIN_SELECTORS` no serviço.
+
+O Compose define resolvedores DNS explícitos para evitar falhas de resolução herdadas pelo Docker. Se a página abrir no navegador do host, mas o container apresentar `EAI_AGAIN` ou falhar antes de carregar o login, confira a resolução dentro do container. Em redes com DNS interno, defina `PANEL_DNS_PRIMARY` e `PANEL_DNS_SECONDARY` no `.env` com os endereços da organização. Depois de alterar esses valores, execute `docker compose up -d --wait` para recriar o serviço com a nova configuração.
 
 ## Docker Compose sem Portainer
 
